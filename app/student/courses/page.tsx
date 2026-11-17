@@ -1,11 +1,20 @@
-import { CourseList as Component } from "@/components/student/course-list";
+import { StudentCourseCatalog } from "@/components/courses/student-course-catalog";
+import { Breadcrumbs, PageHeader } from "@/components/layout";
 
-export default function Page() {
+export default function StudentCoursesPage() {
   return (
-    <Component
-      loading={false}
-      title="دوراتي"
-      description="واجهة دوراتي ضمن مساحة الطالب. المكوّن الحالي محفوظ؛ استكمال عرض السجلات والإجراءات يتطلب توصيل بيانات هذه الصفحة بالمصدر المعتمد."
-    />
+    <div className="space-y-6 font-sans">
+      <Breadcrumbs
+        items={[
+          { label: "الطالب", href: "/student" },
+          { label: "دليل الدورات والتسجيل" },
+        ]}
+      />
+      <PageHeader
+        title="الدورات التدريبية المتاحة"
+        description="استعرض برامج ودبلومات المؤسسة المتاحة، اختر الشعبة المناسبة لك، وقدم طلب التسجيل لتأكيد انضمامك."
+      />
+      <StudentCourseCatalog />
+    </div>
   );
 }

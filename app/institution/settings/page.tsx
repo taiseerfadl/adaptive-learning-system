@@ -1,11 +1,20 @@
-import { SystemSettingsForm as Component } from "@/components/admin/system-settings-form";
+import { InstitutionSettingsView } from "@/components/institution/institution-settings-view";
+import { Breadcrumbs, PageHeader } from "@/components/layout";
 
-export default function Page() {
+export default function InstitutionSettingsPage() {
   return (
-    <Component
-      loading={false}
-      title="إعدادات المؤسسة"
-      description="واجهة إعدادات المؤسسة ضمن مساحة المؤسسة. المكوّن الحالي محفوظ؛ استكمال عرض السجلات والإجراءات يتطلب توصيل بيانات هذه الصفحة بالمصدر المعتمد."
-    />
+    <div className="space-y-6 font-sans">
+      <Breadcrumbs
+        items={[
+          { label: "المؤسسة", href: "/institution" },
+          { label: "إعدادات ومعلومات المؤسسة" },
+        ]}
+      />
+      <PageHeader
+        title="إعدادات وملف المؤسسة"
+        description="تحديث الملف التعريفي للمؤسسة، التراخيص والسجل التجاري، وسائل الاتصال، والموقع الجغرافي."
+      />
+      <InstitutionSettingsView />
+    </div>
   );
 }

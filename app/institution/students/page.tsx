@@ -1,11 +1,20 @@
-import { StudentEnrollmentTable as Component } from "@/components/institution/student-enrollment-table";
+import { StudentsManager } from "@/components/institution/students-manager";
+import { Breadcrumbs, PageHeader } from "@/components/layout";
 
-export default function Page() {
+export default function InstitutionStudentsPage() {
   return (
-    <Component
-      loading={false}
-      title="الطلاب"
-      description="واجهة الطلاب ضمن مساحة المؤسسة. المكوّن الحالي محفوظ؛ استكمال عرض السجلات والإجراءات يتطلب توصيل بيانات هذه الصفحة بالمصدر المعتمد."
-    />
+    <div className="space-y-6 font-sans">
+      <Breadcrumbs
+        items={[
+          { label: "المؤسسة", href: "/institution" },
+          { label: "إدارة الطلاب والحضور" },
+        ]}
+      />
+      <PageHeader
+        title="إدارة الطلاب ومتابعة الحضور والتقدم"
+        description="تسجيل الطلاب، ربطهم بالدورات والمجموعات، رصد الحضور والغياب اليومي، ومتابعة الدرجات ومعدلات الإنجاز."
+      />
+      <StudentsManager />
+    </div>
   );
 }

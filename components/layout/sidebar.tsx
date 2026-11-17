@@ -19,6 +19,9 @@ import {
   Settings,
   PanelLeftClose,
   PanelLeftOpen,
+  GraduationCap,
+  UserCheck,
+  Briefcase,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ScrollArea, Separator, TooltipProvider } from "@/components/ui";
@@ -144,57 +147,55 @@ function getNavSections(
           ],
         },
         {
-          title: t("nav.institutionManagement", undefined, "إدارة المؤسسة"),
+          title: t("nav.academicManagement", undefined, "الإدارة الأكاديمية"),
           items: [
             {
-              label: t("nav.departments", undefined, "الأقسام"),
-              href: "/institution/departments",
-              icon: Building2,
-            },
-            {
-              label: t("nav.academicPrograms", undefined, "البرامج الأكاديمية"),
-              href: "/institution/programs",
+              label: t("nav.courses", undefined, "إدارة الدورات والشعب"),
+              href: "/institution/courses",
               icon: BookOpen,
             },
             {
-              label: t("nav.courses", undefined, "الدورات"),
-              href: "/institution/courses",
-              icon: ClipboardCheck,
+              label: t("nav.students", undefined, "إدارة الطلاب والحضور"),
+              href: "/institution/students",
+              icon: GraduationCap,
             },
             {
-              label: t("nav.trainers", undefined, "المدربون"),
+              label: t("nav.trainers", undefined, "إدارة المدربين والجداول"),
               href: "/institution/instructors",
               icon: Users,
             },
-            { label: t("nav.students", undefined, "الطلاب"), href: "/institution/students", icon: Award },
           ],
         },
         {
-          title: t("nav.reportsAndManagement", undefined, "التقارير والإدارة"),
+          title: t("nav.operationsAndResources", undefined, "العمليات والموارد"),
           items: [
             {
-              label: t("nav.reports", undefined, "التقارير"),
-              href: "/institution/reports",
-              icon: FileBarChart,
-            },
-            { label: t("nav.analytics", undefined, "التحليلات"), href: "/institution/analytics", icon: Route },
-            {
-              label: t("nav.liveMonitoring", undefined, "الجلسات المباشرة"),
-              href: "/institution/live-monitor",
-              icon: Radio,
+              label: t("nav.crm", undefined, "علاقات العملاء والطلبات"),
+              href: "/institution/crm",
+              icon: UserCheck,
             },
             {
-              label: t("nav.chats", undefined, "المحادثات"),
-              href: "/institution/chat",
-              icon: MessageSquare,
+              label: t("nav.hr", undefined, "الموارد البشرية والرواتب"),
+              href: "/institution/hr",
+              icon: Briefcase,
             },
             {
-              label: t("nav.profile", undefined, "الملف الشخصي"),
+              label: t("nav.finance", undefined, "الإدارة المالية والفواتير"),
+              href: "/institution/finance",
+              icon: Wallet,
+            },
+          ],
+        },
+        {
+          title: t("nav.institution", undefined, "المؤسسة"),
+          items: [
+            {
+              label: t("nav.profile", undefined, "الملف التعريفي"),
               href: "/institution/profile",
-              icon: Award,
+              icon: Building2,
             },
             {
-              label: t("nav.settings", undefined, "الإعدادات"),
+              label: t("nav.settings", undefined, "الإعدادات العامة"),
               href: "/institution/settings",
               icon: Settings,
             },

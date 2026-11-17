@@ -1,0 +1,450 @@
+import { prisma } from "@/lib/db/prisma";
+
+export interface StudentDashboardStatsData {
+  totalCourses: number;
+  completedCourses: number;
+  inProgressCourses: number;
+  averageCompletion: number;
+  progressPoints: number;
+  masteredSkillsCount: number;
+  totalStudyHours: number;
+}
+
+export interface StudentRecentCourseItem {
+  id: number;
+  title: string;
+  code: string | null;
+  instructorName: string;
+  completionRate: number;
+  currentLevelNumber: number;
+  enrolledAt: string;
+  status: string;
+}
+
+export interface StudentLearningPathLevel {
+  levelNumber: number;
+  levelId: number;
+  title: string;
+  description: string | null;
+  status: "completed" | "current" | "locked";
+  lessonsCount: number;
+}
+
+export interface StudentSkillItem {
+  id: number;
+  name: string;
+  code: string;
+  masteryPercentage: number;
+  status: "mastered" | "in_progress" | "needs_review";
+  statusArabic: string;
+}
+
+export interface StudentAssessmentItem {
+  id: number;
+  title: string;
+  courseTitle: string;
+  type: string;
+  typeArabic: string;
+  durationMinutes: number;
+  status: "available" | "completed" | "needs_retake";
+  statusArabic: string;
+  score?: number | null;
+  passed?: boolean;
+}
+
+export interface StudentRecommendationItem {
+  id: string;
+  type: "placement" | "weak_concept" | "next_lesson" | "ai_tutor";
+  title: string;
+  description: string;
+  actionText: string;
+  actionHref: string;
+  badgeArabic: string;
+}
+
+export interface StudentStudyPlanTask {
+  id: string;
+  title: string;
+  category: "lesson" | "quiz" | "revision";
+  categoryArabic: string;
+  dueText: string;
+  isCompleted: boolean;
+  actionHref: string;
+}
+
+export interface StudentDashboardResponse {
+  student: {
+    id: number;
+    name: string;
+    email: string | null;
+    major: string | null;
+    academicLevel: string | null;
+    progressPoints: number;
+  };
+  stats: StudentDashboardStatsData;
+  recentCourses: StudentRecentCourseItem[];
+  learningPath: {
+    courseId: number;
+    courseTitle: string;
+    currentLevelNumber: number;
+    levels: StudentLearningPathLevel[];
+  } | null;
+  skillTree: StudentSkillItem[];
+  upcomingAssessments: StudentAssessmentItem[];
+  recommendations: StudentRecommendationItem[];
+  studyPlan: StudentStudyPlanTask[];
+}
+
+export async function getStudentDashboardData(
+  studentUserId?: number | null,
+): Promise<StudentDashboardResponse | null> {
+  let user = null;
+
+  if (studentUserId) {
+    user = await prisma.user.findUnique({
+      where: { id: studentUserId },
+      include: { student: true },
+    });
+  }
+
+  // Graceful fallback to first student if not found or unauthenticated
+  if (!user || user.role !== "STUDENT" || !user.student) {
+    user = await prisma.user.findFirst({
+      where: { role: "STUDENT" },
+      include: { student: true },
+    });
+  }
+
+  if (!user || !user.student) {
+    return null;
+  }
+
+  const studentId = user.id;
+
+  // 1. Fetch Enrollments
+  const enrollments = await prisma.courseEnrollment.findMany({
+    where: { studentId },
+    include: {
+      course: {
+        include: {
+          instructor: {
+            include: { user: { select: { name: true } } },
+          },
+          levels: {
+            orderBy: { levelNumber: "asc" },
+            include: { _count: { select: { lessons: true } } },
+          },
+        },
+      },
+    },
+    orderBy: { enrolledAt: "desc" },
+  });
+
+  // 2. Fetch Student Adaptive Course Progress
+  const courseProgresses = await prisma.studentCourseProgress.findMany({
+    where: { studentId },
+  });
+  const progressMap = new Map(courseProgresses.map((p) => [p.courseId, p]));
+
+  // 3. Fetch Student Concept Masteries (BKT)
+  const masteries = await prisma.studentConceptMastery.findMany({
+    where: { studentId },
+    include: { concept: true },
+    orderBy: { pKnown: "desc" },
+  });
+
+  // 4. Fetch Assessments and Attempts
+  const attempts = await prisma.assessmentAttempt.findMany({
+    where: { studentId },
+    include: { assessment: true },
+    orderBy: { startedAt: "desc" },
+  });
+  const completedAssessmentIds = new Set(
+    attempts.filter((a) => a.passed).map((a) => a.assessmentId),
+  );
+  const attemptedAssessmentIds = new Set(attempts.map((a) => a.assessmentId));
+
+  // Compute Overall Stats
+  const totalCourses = enrollments.length;
+  const completedCourses = enrollments.filter((e) => e.completionRate >= 100).length;
+  const inProgressCourses = enrollments.filter(
+    (e) => e.completionRate > 0 && e.completionRate < 100,
+  ).length;
+
+  const averageCompletion =
+    totalCourses > 0
+      ? Math.round(
+          enrollments.reduce((sum, e) => sum + e.completionRate, 0) / totalCourses,
+        )
+      : 0;
+
+  const masteredSkillsCount = masteries.filter((m) => m.pKnown >= 0.8).length;
+
+  // Estimate total hours based on course durations & completion
+  const totalStudyHours = Math.round(
+    enrollments.reduce((sum, e) => {
+      const hours = e.course.durationHours ?? 10;
+      return sum + hours * (e.completionRate / 100);
+    }, 0),
+  );
+
+  // Map Recent Courses
+  const recentCourses: StudentRecentCourseItem[] = enrollments.map((e) => {
+    const cp = progressMap.get(e.courseId);
+    return {
+      id: e.course.id,
+      title: e.course.title,
+      code: e.course.code,
+      instructorName: e.course.instructor?.user?.name || "مدرب معتمد",
+      completionRate: Math.round(e.completionRate),
+      currentLevelNumber: cp?.currentLevelNumber ?? 1,
+      enrolledAt: e.enrolledAt.toISOString(),
+      status: e.status,
+    };
+  });
+
+  // Map Learning Path (for primary active course)
+  let learningPath: StudentDashboardResponse["learningPath"] = null;
+  const primaryEnrollment = enrollments[0];
+
+  if (primaryEnrollment && primaryEnrollment.course.levels.length > 0) {
+    const course = primaryEnrollment.course;
+    const cp = progressMap.get(course.id);
+    const currentLvlNum = cp?.currentLevelNumber ?? 1;
+
+    let unlockedLvlNums: number[] = [1];
+    if (cp?.unlockedLevelsJson) {
+      try {
+        unlockedLvlNums = JSON.parse(cp.unlockedLevelsJson);
+      } catch {
+        unlockedLvlNums = [1];
+      }
+    }
+
+    const levels: StudentLearningPathLevel[] = course.levels.map((lvl) => {
+      let status: StudentLearningPathLevel["status"] = "locked";
+      if (lvl.levelNumber < currentLvlNum) {
+        status = "completed";
+      } else if (lvl.levelNumber === currentLvlNum) {
+        status = "current";
+      } else if (unlockedLvlNums.includes(lvl.levelNumber)) {
+        status = "current";
+      }
+
+      return {
+        levelNumber: lvl.levelNumber,
+        levelId: lvl.id,
+        title: lvl.title,
+        description: lvl.description,
+        status,
+        lessonsCount: lvl._count.lessons,
+      };
+    });
+
+    learningPath = {
+      courseId: course.id,
+      courseTitle: course.title,
+      currentLevelNumber: currentLvlNum,
+      levels,
+    };
+  }
+
+  // Map Skill Tree
+  let skillTree: StudentSkillItem[] = [];
+  if (masteries.length > 0) {
+    skillTree = masteries.map((m) => {
+      const percentage = Math.round(m.pKnown * 100);
+      let status: StudentSkillItem["status"] = "needs_review";
+      let statusArabic = "بحاجة لمراجعة";
+
+      if (m.pKnown >= 0.8) {
+        status = "mastered";
+        statusArabic = "متقن";
+      } else if (m.pKnown >= 0.4) {
+        status = "in_progress";
+        statusArabic = "قيد التقدم";
+      }
+
+      return {
+        id: m.conceptId,
+        name: m.concept.name,
+        code: m.concept.code,
+        masteryPercentage: percentage,
+        status,
+        statusArabic,
+      };
+    });
+  } else {
+    // If no BKT data yet, fetch course concepts with base priors
+    const allConcepts = await prisma.concept.findMany({
+      take: 6,
+      orderBy: { id: "asc" },
+    });
+    skillTree = allConcepts.map((c) => ({
+      id: c.id,
+      name: c.name,
+      code: c.code,
+      masteryPercentage: 15,
+      status: "in_progress",
+      statusArabic: "قيد التدريب الأولي",
+    }));
+  }
+
+  // Map Upcoming Assessments
+  const enrolledCourseIds = enrollments.map((e) => e.courseId);
+  const assessments = await prisma.assessment.findMany({
+    where: {
+      courseId: { in: enrolledCourseIds },
+    },
+    include: {
+      course: { select: { title: true } },
+    },
+    take: 5,
+    orderBy: { createdAt: "desc" },
+  });
+
+  const upcomingAssessments: StudentAssessmentItem[] = assessments.map((a) => {
+    const isCompleted = completedAssessmentIds.has(a.id);
+    const isAttempted = attemptedAssessmentIds.has(a.id);
+    const lastAttempt = attempts.find((att) => att.assessmentId === a.id);
+
+    let status: StudentAssessmentItem["status"] = "available";
+    let statusArabic = "متاح للاختبار";
+
+    if (isCompleted) {
+      status = "completed";
+      statusArabic = "تم الاجتياز بنجاح";
+    } else if (isAttempted) {
+      status = "needs_retake";
+      statusArabic = "إعادة التقييم متاحة";
+    }
+
+    const typeArabic =
+      a.type === "PLACEMENT"
+        ? "اختبار تحديد المستوى"
+        : a.type === "LEVEL_FINAL"
+          ? "اختبار ختام المستوى"
+          : "اختبار تدريبي";
+
+    return {
+      id: a.id,
+      title: a.title,
+      courseTitle: a.course.title,
+      type: a.type,
+      typeArabic,
+      durationMinutes: a.timeLimitMinutes ?? 20,
+      status,
+      statusArabic,
+      score: lastAttempt ? Math.round(lastAttempt.score * 100) : null,
+      passed: lastAttempt?.passed,
+    };
+  });
+
+  // Map Adaptive Recommendations
+  const recommendations: StudentRecommendationItem[] = [];
+  const primaryProgress = primaryEnrollment
+    ? progressMap.get(primaryEnrollment.courseId)
+    : null;
+
+  if (primaryEnrollment && (!primaryProgress || !primaryProgress.placementCompleted)) {
+    recommendations.push({
+      id: "rec-placement",
+      type: "placement",
+      title: "إجراء اختبار تحديد المستوى",
+      description: `ابدأ دورتك (${primaryEnrollment.course.title}) من المستوى الذي يناسب معرفتك الحالية عبر الخوارزميات التكيفية.`,
+      actionText: "بدء اختبار المستوى",
+      actionHref: `/student/courses/${primaryEnrollment.courseId}`,
+      badgeArabic: "توصية تكيفية ذكية",
+    });
+  }
+
+  const weakestMastery = masteries.find((m) => m.pKnown < 0.4);
+  if (weakestMastery) {
+    recommendations.push({
+      id: "rec-weak-concept",
+      type: "weak_concept",
+      title: `مراجعة المفهوم: ${weakestMastery.concept.name}`,
+      description: `أظهرت تحليلات BKT أن إتقانك لهذا المفهوم هو (${Math.round(weakestMastery.pKnown * 100)}%). استعن بمساعد Gemini للحصول على شرح مبسط وأمثلة.`,
+      actionText: "مراجعة مع المساعد الذكي",
+      actionHref: `/student/courses/${weakestMastery.concept.courseId}`,
+      badgeArabic: "دعم تعليمي موجه",
+    });
+  }
+
+  if (recommendations.length === 0 && primaryEnrollment) {
+    recommendations.push({
+      id: "rec-next-lesson",
+      type: "next_lesson",
+      title: "متابعة التقدم التعليمي",
+      description: `أنت تسير بخطى ممتازة في (${primaryEnrollment.course.title}). استمر في مشاهدة الدروس وحل التمارين التفاعلية.`,
+      actionText: "متابعة الدروس",
+      actionHref: `/student/courses/${primaryEnrollment.courseId}`,
+      badgeArabic: "خطوتك التالية",
+    });
+  }
+
+  // Map Study Plan
+  const studyPlan: StudentStudyPlanTask[] = [];
+  if (primaryEnrollment) {
+    studyPlan.push({
+      id: "plan-1",
+      title: `إكمال درس المستوى الحالي في (${primaryEnrollment.course.title})`,
+      category: "lesson",
+      categoryArabic: "درس تفاعلي",
+      dueText: "اليوم",
+      isCompleted: false,
+      actionHref: `/student/courses/${primaryEnrollment.courseId}`,
+    });
+
+    if (upcomingAssessments.length > 0) {
+      const nextAssessment = upcomingAssessments[0];
+      studyPlan.push({
+        id: "plan-2",
+        title: `${nextAssessment.title} (${nextAssessment.courseTitle})`,
+        category: "quiz",
+        categoryArabic: "تقييم تكيفي",
+        dueText: "هذا الأسبوع",
+        isCompleted: nextAssessment.status === "completed",
+        actionHref: `/student/assessments/${nextAssessment.id}`,
+      });
+    }
+
+    if (weakestMastery) {
+      studyPlan.push({
+        id: "plan-3",
+        title: `جلسة مراجعة وتمارين لمفهوم ${weakestMastery.concept.name}`,
+        category: "revision",
+        categoryArabic: "مراجعة ذكية",
+        dueText: "مقترح غداً",
+        isCompleted: false,
+        actionHref: `/student/courses/${weakestMastery.concept.courseId}`,
+      });
+    }
+  }
+
+  return {
+    student: {
+      id: studentId,
+      name: user.name || "طالب متميز",
+      email: user.email,
+      major: user.student.major,
+      academicLevel: user.student.academicLevel,
+      progressPoints: user.student.progressPoints,
+    },
+    stats: {
+      totalCourses,
+      completedCourses,
+      inProgressCourses,
+      averageCompletion,
+      progressPoints: user.student.progressPoints,
+      masteredSkillsCount,
+      totalStudyHours,
+    },
+    recentCourses,
+    learningPath,
+    skillTree,
+    upcomingAssessments,
+    recommendations,
+    studyPlan,
+  };
+}

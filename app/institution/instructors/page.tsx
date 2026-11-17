@@ -1,11 +1,20 @@
-import { InstructorCard as Component } from "@/components/institution/instructor-card";
+import { TrainersManager } from "@/components/institution/trainers-manager";
+import { Breadcrumbs, PageHeader } from "@/components/layout";
 
-export default function Page() {
+export default function InstitutionInstructorsPage() {
   return (
-    <Component
-      loading={false}
-      title="المدربون"
-      description="واجهة المدربون ضمن مساحة المؤسسة. المكوّن الحالي محفوظ؛ استكمال عرض السجلات والإجراءات يتطلب توصيل بيانات هذه الصفحة بالمصدر المعتمد."
-    />
+    <div className="space-y-6 font-sans">
+      <Breadcrumbs
+        items={[
+          { label: "المؤسسة", href: "/institution" },
+          { label: "إدارة المدربين والجداول" },
+        ]}
+      />
+      <PageHeader
+        title="إدارة الكادر التدريبي والجداول الأسبوعية"
+        description="متابعة ملفات المدربين، تخصيص الشعب الدراسية، إدارة الجداول والقاعات الأسبوعية، وتقييم جودة التدريب."
+      />
+      <TrainersManager />
+    </div>
   );
 }

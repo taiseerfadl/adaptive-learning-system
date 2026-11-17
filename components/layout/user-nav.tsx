@@ -17,7 +17,8 @@ import {
 import { useAuth } from "@/context/auth-context";
 import { useLanguage } from "@/context/language-context";
 
-function getInitials(fullName: string): string {
+function getInitials(fullName: string | null | undefined): string {
+  if (!fullName || typeof fullName !== "string") return ""
   const parts = fullName.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return "؟";
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
@@ -67,7 +68,7 @@ function UserNav() {
           aria-label={t("nav.userMenu", undefined, "قائمة المستخدم")}
         >
           <Avatar className="h-9 w-9">
-            <AvatarImage src={user.profileImageUrl} alt={user.name} />
+            <AvatarImage src={user.profileImageUrl ?? undefined} alt={user.name} />
             <AvatarFallback>{getInitials(user.name)}</AvatarFallback>
           </Avatar>
         </button>

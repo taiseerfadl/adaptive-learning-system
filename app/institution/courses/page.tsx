@@ -1,11 +1,20 @@
-import { CourseApprovalList as Component } from "@/components/institution/course-approval-list";
+import { CoursesManager } from "@/components/institution/courses-manager";
+import { Breadcrumbs, PageHeader } from "@/components/layout";
 
-export default function Page() {
+export default function InstitutionCoursesPage() {
   return (
-    <Component
-      loading={false}
-      title="الدورات"
-      description="واجهة الدورات ضمن مساحة المؤسسة. المكوّن الحالي محفوظ؛ استكمال عرض السجلات والإجراءات يتطلب توصيل بيانات هذه الصفحة بالمصدر المعتمد."
-    />
+    <div className="space-y-6 font-sans">
+      <Breadcrumbs
+        items={[
+          { label: "المؤسسة", href: "/institution" },
+          { label: "إدارة الدورات والشُعب" },
+        ]}
+      />
+      <PageHeader
+        title="إدارة الدورات التدريبية والشُعب"
+        description="إضافة وتعديل وحذف الدورات، تحديد الرسوم والمواعيد، وتوزيع المجموعات الدراسية والمدربين المشرفين."
+      />
+      <CoursesManager />
+    </div>
   );
 }
