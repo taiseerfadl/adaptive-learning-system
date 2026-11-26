@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useCallback, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Badge,
   Button,
@@ -98,6 +99,12 @@ function SkeletonRows() {
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export function QuestionList() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const basePath = pathname?.startsWith("/institution/questions")
+    ? "/institution/questions"
+    : "/instructor/questions";
+
   const [typeFilter, setTypeFilter] = useState<string>("");
   const [difficultyFilter, setDifficultyFilter] = useState<string>("");
   const [bloomFilter, setBloomFilter] = useState<string>("");
@@ -168,7 +175,7 @@ export function QuestionList() {
           <h1 className="text-2xl font-bold text-[var(--color-text)]">
             بنك الأسئلة
           </h1>
-          <Button disabled aria-disabled="true">
+          <Button onClick={() => router.push(`${basePath}/new`)}>
             سؤال جديد
           </Button>
         </div>
