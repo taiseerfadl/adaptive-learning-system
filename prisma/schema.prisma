@@ -7,6 +7,10 @@ datasource db {
   provider = "mysql"
 }
 
+// ============================================================================
+// Enums
+// ============================================================================
+
 enum Role {
   ADMIN       @map("Admin")
   INSTITUTION @map("Institution")
@@ -29,6 +33,57 @@ enum PermissionLevel {
   SUPER_ADMIN @map("SuperAdmin")
   MODERATOR   @map("Moderator")
 }
+
+// Question Bank enums
+enum QuestionType {
+  MULTIPLE_CHOICE @map("multiple_choice")
+  TRUE_FALSE      @map("true_false")
+  FILL_BLANK      @map("fill_blank")
+  MATCHING        @map("matching")
+  ORDERING        @map("ordering")
+  ESSAY           @map("essay")
+}
+
+enum QuestionDifficulty {
+  EASY   @map("easy")
+  MEDIUM @map("medium")
+  HARD   @map("hard")
+}
+
+enum BloomLevel {
+  REMEMBER   @map("remember")
+  UNDERSTAND @map("understand")
+  APPLY      @map("apply")
+  ANALYZE    @map("analyze")
+  EVALUATE   @map("evaluate")
+  CREATE     @map("create")
+}
+
+enum AssessmentSelectionMode {
+  FIXED  @map("fixed")
+  RANDOM @map("random")
+  HYBRID @map("hybrid")
+}
+
+enum GradingStatus {
+  PENDING             @map("pending")
+  AUTO_GRADED         @map("auto_graded")
+  AI_GRADED           @map("ai_graded")
+  INSTRUCTOR_REVIEWED @map("instructor_reviewed")
+}
+
+enum EssayGradingStatus {
+  PENDING_AI          @map("pending_ai")
+  AI_GRADED           @map("ai_graded")
+  NEEDS_REVIEW        @map("needs_review")
+  INSTRUCTOR_REVIEWED @map("instructor_reviewed")
+  AI_FAILED           @map("ai_failed")
+}
+
+// ============================================================================
+// 1. Base models — copied verbatim from main branch, with added back-relations
+//    for our new models only.
+// ============================================================================
 
 model User {
   id              Int        @id @default(autoincrement()) @map("user_id")
@@ -54,13 +109,10 @@ model User {
   phoneTokens    PhoneVerificationToken[]
   passwordTokens PasswordResetToken[]
 
-  ownedCourses            Course[]          @relation("CourseOwner")
-  ownedSkills             Skill[]           @relation("SkillOwner")
+  // Back-relations for our question-bank models
   ownedQuestions          Question[]        @relation("QuestionOwner")
   createdQuestions        Question[]        @relation("QuestionCreator")
   createdQuestionVersions QuestionVersion[] @relation("QuestionVersionCreator")
-  ownedAssessments        Assessment[]      @relation("AssessmentOwner")
-  createdAssessments      Assessment[]      @relation("AssessmentCreator")
   reviewedEssayGradings   EssayGrading[]    @relation("EssayGradingReviewer")
 
   @@map("users")
@@ -76,8 +128,9 @@ model Student {
 
   user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   institution Institution? @relation(fields: [institutionId], references: [userId], onDelete: SetNull)
-  enrollments Enrollment[]
-  attempts    Attempt[]
+
+  // Back-relations for our models
+  assessmentAttempts AssessmentAttempt[]
 
   @@unique([institutionId, academicId])
   @@index([institutionId])
@@ -91,9 +144,8 @@ model Instructor {
   academicId     String?         @map("academic_id") @db.VarChar(50)
   institutionId  Int?            @map("institution_id")
 
-  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  institution     Institution? @relation(fields: [institutionId], references: [userId], onDelete: SetNull)
-  assignedCourses Course[]     @relation("CourseInstructor")
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  institution Institution? @relation(fields: [institutionId], references: [userId], onDelete: SetNull)
 
   @@unique([institutionId, academicId])
   @@index([institutionId])
@@ -181,406 +233,387 @@ model PasswordResetToken {
 }
 
 // ============================================================================
-// Question Bank, Courses, Assessments & Attempts
+// 2. Team table mirrors — PascalCase singular names, @@map to real table names.
+//    MIRROR of team table (yut_ahp). Replace with teammate's definition at merge.
 // ============================================================================
 
-enum CourseStatus {
-  DRAFT     @map("draft")
-  PUBLISHED @map("published")
-  ARCHIVED  @map("archived")
-}
-
-enum EnrollmentStatus {
-  ACTIVE    @map("active")
-  COMPLETED @map("completed")
-  DROPPED   @map("dropped")
-}
-
-enum QuestionType {
-  MULTIPLE_CHOICE @map("multiple_choice")
-  TRUE_FALSE      @map("true_false")
-  FILL_BLANK      @map("fill_blank")
-  MATCHING        @map("matching")
-  ORDERING        @map("ordering")
-  ESSAY           @map("essay")
-}
-
-enum QuestionDifficulty {
-  EASY   @map("easy")
-  MEDIUM @map("medium")
-  HARD   @map("hard")
-}
-
-enum BloomLevel {
-  REMEMBER   @map("remember")
-  UNDERSTAND @map("understand")
-  APPLY      @map("apply")
-  ANALYZE    @map("analyze")
-  EVALUATE   @map("evaluate")
-  CREATE     @map("create")
-}
-
-enum AssessmentType {
-  PLACEMENT_TEST @map("placement_test")
-  SHORT_QUIZ     @map("short_quiz")
-  EXAM           @map("exam")
-  ADAPTIVE_TEST  @map("adaptive_test")
-}
-
-enum AssessmentSelectionMode {
-  FIXED  @map("fixed")
-  RANDOM @map("random")
-  HYBRID @map("hybrid")
-}
-
-enum AttemptStatus {
-  IN_PROGRESS    @map("in_progress")
-  SUBMITTED      @map("submitted")
-  PENDING_REVIEW @map("pending_review")
-  GRADED         @map("graded")
-}
-
-enum GradingStatus {
-  PENDING             @map("pending")
-  AUTO_GRADED         @map("auto_graded")
-  AI_GRADED           @map("ai_graded")
-  INSTRUCTOR_REVIEWED @map("instructor_reviewed")
-}
-
-enum EssayGradingStatus {
-  PENDING_AI          @map("pending_ai")
-  AI_GRADED           @map("ai_graded")
-  NEEDS_REVIEW        @map("needs_review")
-  INSTRUCTOR_REVIEWED @map("instructor_reviewed")
-  AI_FAILED           @map("ai_failed")
-}
-
+// MIRROR of team table (yut_ahp). Replace with teammate's definition at merge.
 model Course {
-  id               Int          @id @default(autoincrement()) @map("course_id")
-  ownerUserId      Int          @map("owner_user_id")
-  instructorUserId Int?         @map("instructor_user_id")
-  title            String       @db.VarChar(200)
-  status           CourseStatus @default(DRAFT)
-  levelCount       Int          @default(3) @map("level_count")
-  deletedAt        DateTime?    @map("deleted_at")
-  createdAt        DateTime     @default(now()) @map("created_at")
-  updatedAt        DateTime     @updatedAt @map("updated_at")
+  id             Int      @id @default(autoincrement()) @map("course_id")
+  institution_id Int?
+  instructor_id  Int?
+  title          String   @db.VarChar(200)
+  code           String?  @db.VarChar(50)
+  description    String?  @db.Text
+  duration_hours Int?     @default(0)
+  duration_weeks Int?     @default(0)
+  price          Decimal  @default(0.00) @db.Decimal(10, 2)
+  price_type     String   @default("paid") @db.VarChar(20)
+  status         String   @default("published") @db.VarChar(30)
+  level          String?  @default("all_levels") @db.VarChar(50)
+  created_at     DateTime @default(now())
+  updated_at     DateTime @updatedAt
 
-  owner       User         @relation("CourseOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
-  instructor  Instructor?  @relation("CourseInstructor", fields: [instructorUserId], references: [userId], onDelete: SetNull)
-  lessons     Lesson[]
-  skills      Skill[]
-  assessments Assessment[]
-  enrollments Enrollment[]
+  courseLevels CourseLevel[]
+  assessments  Assessment[]
+  concepts     Concept[]
 
-  @@index([ownerUserId, deletedAt])
-  @@index([instructorUserId])
+  @@index([institution_id])
+  @@index([instructor_id])
   @@map("courses")
 }
 
+// MIRROR of team table (yut_ahp). Replace with teammate's definition at merge.
+model CourseLevel {
+  id                         Int      @id @default(autoincrement()) @map("level_id")
+  course_id                  Int
+  level_number               Int
+  title                      String   @db.VarChar(200)
+  description                String?  @db.Text
+  estimated_duration_minutes Int?     @default(0)
+  order_index                Int      @default(1)
+  created_at                 DateTime @default(now())
+
+  course      Course       @relation(fields: [course_id], references: [id], onDelete: Cascade)
+  lessons     Lesson[]
+  concepts    Concept[]
+  assessments Assessment[]
+
+  @@unique([course_id, level_number])
+  @@index([course_id])
+  @@map("course_levels")
+}
+
+// MIRROR of team table (yut_ahp). Replace with teammate's definition at merge.
 model Lesson {
-  id          Int      @id @default(autoincrement()) @map("lesson_id")
-  courseId    Int      @map("course_id")
-  title       String   @db.VarChar(200)
-  levelNumber Int      @default(1) @map("level_number")
-  orderIndex  Int      @map("order_index")
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  id               Int      @id @default(autoincrement()) @map("lesson_id")
+  level_id         Int
+  title            String   @db.VarChar(200)
+  description      String?  @db.Text
+  youtube_url      String   @db.VarChar(255)
+  duration_minutes Int?     @default(0)
+  order_index      Int      @default(1)
+  created_at       DateTime @default(now())
 
-  course       Course        @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  lessonSkills LessonSkill[]
-  assessments  Assessment[]
+  courseLevel CourseLevel @relation(fields: [level_id], references: [id], onDelete: Cascade)
+  concepts    Concept[]
 
-  @@index([courseId, orderIndex])
-  @@index([courseId, levelNumber])
+  @@index([level_id])
   @@map("lessons")
 }
 
-model Skill {
-  id          Int      @id @default(autoincrement()) @map("skill_id")
-  ownerUserId Int      @map("owner_user_id")
-  courseId    Int?     @map("course_id")
-  name        String   @db.VarChar(120)
+// MIRROR of team table (yut_ahp). Replace with teammate's definition at merge.
+model Concept {
+  id          Int      @id @default(autoincrement()) @map("concept_id")
+  course_id   Int
+  level_id    Int?
+  lesson_id   Int?
+  name        String   @db.VarChar(100)
+  code        String   @db.VarChar(50)
   description String?  @db.Text
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  created_at  DateTime @default(now())
 
-  owner                 User                   @relation("SkillOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
-  course                Course?                @relation(fields: [courseId], references: [id], onDelete: SetNull)
-  lessonSkills          LessonSkill[]
-  questionSkills        QuestionSkill[]
+  course      Course       @relation(fields: [course_id], references: [id], onDelete: Cascade)
+  courseLevel CourseLevel? @relation(fields: [level_id], references: [id])
+  lesson      Lesson?      @relation(fields: [lesson_id], references: [id])
+
+  // Back-relations for our models
+  questionConcepts      QuestionConcept[]
   assessmentRandomRules AssessmentRandomRule[]
 
-  @@unique([ownerUserId, name])
-  @@index([courseId])
-  @@map("skills")
+  @@index([course_id])
+  @@index([level_id])
+  @@index([lesson_id])
+  @@map("concepts")
 }
 
-model LessonSkill {
-  lessonId Int @map("lesson_id")
-  skillId  Int @map("skill_id")
+// MIRROR of team table (yut_ahp). Replace with teammate's definition at merge.
+model CourseEnrollment {
+  id              Int      @id @default(autoincrement()) @map("enrollment_id")
+  institution_id  Int?
+  course_id       Int
+  // batch_id: Int? — no relation; course_batches table excluded from this schema.
+  // علاقة course_batches غير مضمّنة وتُضاف عند التوحيد.
+  batch_id        Int?
+  student_id      Int
+  status          String   @default("active") @db.VarChar(30)
+  completion_rate Float    @default(0)
+  final_grade     Float?
+  payment_status  String   @default("pending") @db.VarChar(30)
+  enrolled_at     DateTime @default(now())
+  updated_at      DateTime @updatedAt
 
-  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
-  skill  Skill  @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  // Back-relations for our models
+  assessmentAttempts AssessmentAttempt[]
 
-  @@id([lessonId, skillId])
-  @@index([skillId])
-  @@map("lesson_skills")
+  @@unique([course_id, student_id, batch_id])
+  @@index([batch_id])
+  @@index([course_id])
+  @@index([institution_id])
+  @@index([student_id])
+  @@map("course_enrollments")
 }
 
-model Enrollment {
-  id            Int              @id @default(autoincrement()) @map("enrollment_id")
-  courseId      Int              @map("course_id")
-  studentId     Int              @map("student_id")
-  status        EnrollmentStatus @default(ACTIVE)
-  currentLevel  Int              @default(1) @map("current_level")
-  placementDone Boolean          @default(false) @map("placement_done")
-  enrolledAt    DateTime         @default(now()) @map("enrolled_at")
+// ============================================================================
+// 3. Our models — Question Bank, Assessments, Attempts
+// ============================================================================
 
-  course   Course    @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  student  Student   @relation(fields: [studentId], references: [userId], onDelete: Cascade)
-  attempts Attempt[]
+// ----------------------------------------------------------------------------
+// MERGE NOTES — read before applying to any database with existing data:
+// (1) جداول questions وassessments وassessment_attempts موجودة في yut_ahp
+//     وتتغير أعمدتها — راجع .reference/yut_ahp_pulled.prisma للتفاصيل
+// (2) question_options وquestion_responses تُلغى نهائيًا؛
+//     الخيارات داخل question_versions.display_data، الإجابات في student_answers
+// (3) owner_user_id وcreated_by_user_id في questions إلزاميان —
+//     يجب تفريغ جدول questions القديم أو تعبئة هذين العمودين قبل الترحيل
+// (4) علاقة course_batches غير مضمّنة — تُضاف عند توحيد المخطط
+// ----------------------------------------------------------------------------
 
-  @@unique([courseId, studentId])
-  @@index([studentId, status])
-  @@map("enrollments")
+model Assessment {
+  id                 Int                     @id @default(autoincrement()) @map("assessment_id")
+  course_id          Int
+  level_id           Int?
+  // type يبقى String — التحقق من القيم المسموحة يتم بـ Zod في طبقة الخدمة
+  type               String                  @db.VarChar(30)
+  title              String                  @db.VarChar(200)
+  description        String?                 @db.Text
+  passing_score      Float                   @default(0.7)
+  time_limit_minutes Int?
+  selection_mode     AssessmentSelectionMode @default(FIXED) @map("selection_mode")
+  max_attempts       Int?                    @map("max_attempts")
+  shuffle_questions  Boolean                 @default(false) @map("shuffle_questions")
+  shuffle_options    Boolean                 @default(false) @map("shuffle_options")
+  is_published       Boolean                 @default(false) @map("is_published")
+  deleted_at         DateTime?               @map("deleted_at")
+  created_at         DateTime                @default(now())
+  updated_at         DateTime                @default(now()) @updatedAt
+
+  course              Course                 @relation(fields: [course_id], references: [id], onDelete: Cascade)
+  courseLevel         CourseLevel?           @relation(fields: [level_id], references: [id])
+  assessmentAttempts  AssessmentAttempt[]
+  assessmentQuestions AssessmentQuestion[]
+  randomRules         AssessmentRandomRule[]
+
+  @@index([course_id])
+  @@index([level_id])
+  @@index([type])
+  @@index([course_id, is_published, deleted_at])
+  @@map("assessments")
 }
 
-// Circular relation with QuestionVersion ("CurrentVersion"):
+// Circular relation Question ↔ QuestionVersion ("CurrentVersion").
 // Required creation order inside a Prisma $transaction:
-// 1. Create Question with currentVersionId = null.
-// 2. Create QuestionVersion (v1) referencing questionId, along with its QuestionAnswerKey.
-// 3. Update Question to set currentVersionId = v1.id.
+//   1. Create Question with current_version_id = null
+//   2. Create QuestionVersion (v1) with question_id, and create QuestionAnswerKey
+//   3. Update Question to set current_version_id = v1.id
 model Question {
-  id               Int                @id @default(autoincrement()) @map("question_id")
-  ownerUserId      Int                @map("owner_user_id")
-  createdByUserId  Int                @map("created_by_user_id")
-  type             QuestionType
-  difficulty       QuestionDifficulty
-  bloomLevel       BloomLevel?        @map("bloom_level")
-  defaultPoints    Decimal            @default(1.00) @map("default_points") @db.Decimal(6, 2)
-  currentVersionId Int?               @unique @map("current_version_id")
-  isActive         Boolean            @default(true) @map("is_active")
-  deletedAt        DateTime?          @map("deleted_at")
-  createdAt        DateTime           @default(now()) @map("created_at")
-  updatedAt        DateTime           @updatedAt @map("updated_at")
+  id                 Int                @id @default(autoincrement()) @map("question_id")
+  owner_user_id      Int                @map("owner_user_id")
+  created_by_user_id Int                @map("created_by_user_id")
+  type               QuestionType
+  difficulty         QuestionDifficulty
+  bloom_level        BloomLevel?        @map("bloom_level")
+  default_points     Decimal            @default(1.00) @map("default_points") @db.Decimal(6, 2)
+  // Circular FK — stays null until v1 is created; onUpdate: NoAction avoids MySQL cycle error
+  current_version_id Int?               @unique @map("current_version_id")
+  is_active          Boolean            @default(true) @map("is_active")
+  deleted_at         DateTime?          @map("deleted_at")
+  created_at         DateTime           @default(now())
+  updated_at         DateTime           @default(now()) @updatedAt
 
-  owner               User                 @relation("QuestionOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
-  creator             User                 @relation("QuestionCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
-  currentVersion      QuestionVersion?     @relation("CurrentVersion", fields: [currentVersionId], references: [id], onDelete: SetNull, onUpdate: NoAction)
-  versions            QuestionVersion[]    @relation("QuestionVersions")
-  questionSkills      QuestionSkill[]
+  owner          User              @relation("QuestionOwner", fields: [owner_user_id], references: [id], onDelete: Restrict)
+  creator        User              @relation("QuestionCreator", fields: [created_by_user_id], references: [id], onDelete: Restrict)
+  currentVersion QuestionVersion?  @relation("CurrentVersion", fields: [current_version_id], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  versions       QuestionVersion[] @relation("QuestionVersions")
+
+  questionConcepts    QuestionConcept[]
   assessmentQuestions AssessmentQuestion[]
   attemptQuestions    AttemptQuestion[]
   studentAnswers      StudentAnswer[]
 
-  @@index([ownerUserId, deletedAt, type, difficulty])
-  @@index([createdByUserId])
+  @@index([owner_user_id, deleted_at, type, difficulty])
+  @@index([created_by_user_id])
   @@map("questions")
 }
 
 model QuestionVersion {
-  id              Int      @id @default(autoincrement()) @map("question_version_id")
-  questionId      Int      @map("question_id")
-  versionNumber   Int      @map("version_number")
-  prompt          String   @db.Text
-  displayData     Json     @map("display_data")
-  explanation     String?  @db.Text
-  createdByUserId Int      @map("created_by_user_id")
-  createdAt       DateTime @default(now()) @map("created_at")
+  id                 Int      @id @default(autoincrement()) @map("question_version_id")
+  question_id        Int      @map("question_id")
+  version_number     Int      @map("version_number")
+  prompt             String   @db.Text
+  display_data       Json     @map("display_data")
+  explanation        String?  @db.Text
+  created_by_user_id Int      @map("created_by_user_id")
+  created_at         DateTime @default(now())
 
-  question         Question           @relation("QuestionVersions", fields: [questionId], references: [id], onDelete: Cascade)
+  question         Question           @relation("QuestionVersions", fields: [question_id], references: [id], onDelete: Cascade)
   currentOf        Question?          @relation("CurrentVersion")
-  creator          User               @relation("QuestionVersionCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  creator          User               @relation("QuestionVersionCreator", fields: [created_by_user_id], references: [id], onDelete: Restrict)
   answerKey        QuestionAnswerKey?
   attemptQuestions AttemptQuestion[]
 
-  @@unique([questionId, versionNumber])
-  @@index([createdByUserId])
+  @@unique([question_id, version_number])
+  @@index([created_by_user_id])
   @@map("question_versions")
 }
 
 model QuestionAnswerKey {
-  questionVersionId Int   @id @map("question_version_id")
-  answerKey         Json  @map("answer_key")
-  gradingConfig     Json? @map("grading_config")
+  question_version_id Int   @id @map("question_version_id")
+  answer_key          Json  @map("answer_key")
+  grading_config      Json? @map("grading_config")
 
-  questionVersion QuestionVersion @relation(fields: [questionVersionId], references: [id], onDelete: Cascade)
+  questionVersion QuestionVersion @relation(fields: [question_version_id], references: [id], onDelete: Cascade)
 
   @@map("question_answer_keys")
 }
 
-// Single primary skill per question (isPrimary = true) is enforced in the
-// service layer inside a $transaction (not via a DB generated column).
-model QuestionSkill {
-  questionId Int     @map("question_id")
-  skillId    Int     @map("skill_id")
-  isPrimary  Boolean @default(false) @map("is_primary")
+// QuestionConcept — a question may link to concepts across multiple courses (no cloning).
+// is_primary = true per question per course is enforced in the service layer ($transaction),
+// not at DB level. When updating BKT, the primary concept within the assessment's course is used.
+model QuestionConcept {
+  question_id Int     @map("question_id")
+  concept_id  Int     @map("concept_id")
+  is_primary  Boolean @default(false) @map("is_primary")
 
-  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
-  skill    Skill    @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  question Question @relation(fields: [question_id], references: [id], onDelete: Cascade)
+  concept  Concept  @relation(fields: [concept_id], references: [id], onDelete: Cascade)
 
-  @@id([questionId, skillId])
-  @@index([skillId, isPrimary])
-  @@map("question_skills")
-}
-
-model Assessment {
-  id                  Int                     @id @default(autoincrement()) @map("assessment_id")
-  ownerUserId         Int                     @map("owner_user_id")
-  createdByUserId     Int                     @map("created_by_user_id")
-  courseId            Int                     @map("course_id")
-  lessonId            Int?                    @map("lesson_id")
-  type                AssessmentType
-  selectionMode       AssessmentSelectionMode @default(FIXED) @map("selection_mode")
-  title               String                  @db.VarChar(200)
-  description         String?                 @db.Text
-  passingScorePercent Decimal                 @default(60.00) @map("passing_score_percent") @db.Decimal(5, 2)
-  timeLimitMinutes    Int?                    @map("time_limit_minutes")
-  maxAttempts         Int?                    @map("max_attempts")
-  shuffleQuestions    Boolean                 @default(false) @map("shuffle_questions")
-  shuffleOptions      Boolean                 @default(false) @map("shuffle_options")
-  isPublished         Boolean                 @default(false) @map("is_published")
-  deletedAt           DateTime?               @map("deleted_at")
-  createdAt           DateTime                @default(now()) @map("created_at")
-  updatedAt           DateTime                @updatedAt @map("updated_at")
-
-  owner               User                   @relation("AssessmentOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
-  creator             User                   @relation("AssessmentCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
-  course              Course                 @relation(fields: [courseId], references: [id], onDelete: Restrict)
-  lesson              Lesson?                @relation(fields: [lessonId], references: [id], onDelete: SetNull)
-  assessmentQuestions AssessmentQuestion[]
-  randomRules         AssessmentRandomRule[]
-  attempts            Attempt[]
-
-  @@index([ownerUserId, courseId, isPublished, deletedAt])
-  @@index([lessonId])
-  @@map("assessments")
+  @@id([question_id, concept_id])
+  @@index([concept_id, is_primary])
+  @@map("question_concepts")
 }
 
 model AssessmentQuestion {
-  id           Int     @id @default(autoincrement()) @map("assessment_question_id")
-  assessmentId Int     @map("assessment_id")
-  questionId   Int     @map("question_id")
-  orderIndex   Int     @map("order_index")
-  points       Decimal @db.Decimal(6, 2)
+  id            Int     @id @default(autoincrement()) @map("assessment_question_id")
+  assessment_id Int     @map("assessment_id")
+  question_id   Int     @map("question_id")
+  order_index   Int     @map("order_index")
+  points        Decimal @db.Decimal(6, 2)
 
-  assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
-  question   Question   @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  assessment Assessment @relation(fields: [assessment_id], references: [id], onDelete: Cascade)
+  question   Question   @relation(fields: [question_id], references: [id], onDelete: Restrict)
 
-  @@unique([assessmentId, questionId])
-  @@index([assessmentId, orderIndex])
-  @@index([questionId])
+  @@unique([assessment_id, question_id])
+  @@index([assessment_id, order_index])
+  @@index([question_id])
   @@map("assessment_questions")
 }
 
 model AssessmentRandomRule {
-  id                Int                 @id @default(autoincrement()) @map("random_rule_id")
-  assessmentId      Int                 @map("assessment_id")
-  skillId           Int?                @map("skill_id")
-  difficulty        QuestionDifficulty?
-  questionType      QuestionType?       @map("question_type")
-  questionCount     Int                 @map("question_count")
-  pointsPerQuestion Decimal             @map("points_per_question") @db.Decimal(6, 2)
+  id                  Int                 @id @default(autoincrement()) @map("random_rule_id")
+  assessment_id       Int                 @map("assessment_id")
+  concept_id          Int?                @map("concept_id")
+  difficulty          QuestionDifficulty?
+  question_type       QuestionType?       @map("question_type")
+  question_count      Int                 @map("question_count")
+  points_per_question Decimal             @map("points_per_question") @db.Decimal(6, 2)
 
-  assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
-  skill      Skill?     @relation(fields: [skillId], references: [id], onDelete: SetNull)
+  assessment Assessment @relation(fields: [assessment_id], references: [id], onDelete: Cascade)
+  concept    Concept?   @relation(fields: [concept_id], references: [id], onDelete: SetNull)
 
-  @@index([assessmentId])
-  @@index([skillId])
+  @@index([assessment_id])
+  @@index([concept_id])
   @@map("assessment_random_rules")
 }
 
-model Attempt {
-  id            String        @id @default(cuid()) @map("attempt_id")
-  studentId     Int           @map("student_id")
-  assessmentId  Int           @map("assessment_id")
-  enrollmentId  Int?          @map("enrollment_id")
-  attemptNumber Int           @map("attempt_number")
-  status        AttemptStatus @default(IN_PROGRESS)
-  totalScore    Decimal?      @map("total_score") @db.Decimal(7, 2)
-  maxScore      Decimal       @map("max_score") @db.Decimal(7, 2)
-  scorePercent  Decimal?      @map("score_percent") @db.Decimal(5, 2)
-  startedAt     DateTime      @default(now()) @map("started_at")
-  submittedAt   DateTime?     @map("submitted_at")
-  gradedAt      DateTime?     @map("graded_at")
+model AssessmentAttempt {
+  id             Int       @id @default(autoincrement()) @map("attempt_id")
+  assessment_id  Int       @map("assessment_id")
+  student_id     Int       @map("student_id")
+  // enrollment_id optional — links attempt to course enrollment for tracking
+  enrollment_id  Int?      @map("enrollment_id")
+  attempt_number Int       @default(1) @map("attempt_number")
+  // score, passed, status kept from yut_ahp for compatibility;
+  // status values validated by Zod in the service layer, not at DB level
+  score          Float     @default(0)
+  passed         Boolean   @default(false)
+  status         String    @default("in_progress") @db.VarChar(20)
+  max_score      Decimal   @default(0) @map("max_score") @db.Decimal(7, 2)
+  score_percent  Decimal?  @map("score_percent") @db.Decimal(5, 2)
+  started_at     DateTime  @default(now())
+  submitted_at   DateTime?
+  completed_at   DateTime?
+  graded_at      DateTime?
 
-  student          Student           @relation(fields: [studentId], references: [userId], onDelete: Cascade)
-  assessment       Assessment        @relation(fields: [assessmentId], references: [id], onDelete: Restrict)
-  enrollment       Enrollment?       @relation(fields: [enrollmentId], references: [id], onDelete: SetNull)
+  assessment       Assessment        @relation(fields: [assessment_id], references: [id], onDelete: Cascade)
+  student          Student           @relation(fields: [student_id], references: [userId], onDelete: Cascade)
+  enrollment       CourseEnrollment? @relation(fields: [enrollment_id], references: [id], onDelete: SetNull)
   attemptQuestions AttemptQuestion[]
   studentAnswers   StudentAnswer[]
 
-  @@unique([studentId, assessmentId, attemptNumber])
-  @@index([assessmentId, status])
-  @@index([enrollmentId])
-  @@map("attempts")
+  @@unique([student_id, assessment_id, attempt_number])
+  @@index([assessment_id])
+  @@index([student_id])
+  @@index([enrollment_id])
+  @@map("assessment_attempts")
 }
 
 model AttemptQuestion {
-  id                String  @id @default(cuid()) @map("attempt_question_id")
-  attemptId         String  @map("attempt_id")
-  questionId        Int     @map("question_id")
-  questionVersionId Int     @map("question_version_id")
-  orderIndex        Int     @map("order_index")
-  points            Decimal @db.Decimal(6, 2)
-  shuffledOptionIds Json?   @map("shuffled_option_ids")
+  id                  Int     @id @default(autoincrement()) @map("attempt_question_id")
+  attempt_id          Int     @map("attempt_id")
+  question_id         Int     @map("question_id")
+  question_version_id Int     @map("question_version_id")
+  order_index         Int     @map("order_index")
+  points              Decimal @db.Decimal(6, 2)
+  shuffled_option_ids Json?   @map("shuffled_option_ids")
 
-  attempt         Attempt         @relation(fields: [attemptId], references: [id], onDelete: Cascade)
-  question        Question        @relation(fields: [questionId], references: [id], onDelete: Restrict)
-  questionVersion QuestionVersion @relation(fields: [questionVersionId], references: [id], onDelete: Restrict)
+  attempt         AssessmentAttempt @relation(fields: [attempt_id], references: [id], onDelete: Cascade)
+  question        Question          @relation(fields: [question_id], references: [id], onDelete: Restrict)
+  questionVersion QuestionVersion   @relation(fields: [question_version_id], references: [id], onDelete: Restrict)
   studentAnswer   StudentAnswer?
 
-  @@unique([attemptId, questionId])
-  @@unique([attemptId, orderIndex])
-  @@index([questionId])
-  @@index([questionVersionId])
+  @@unique([attempt_id, question_id])
+  @@unique([attempt_id, order_index])
+  @@index([question_id])
+  @@index([question_version_id])
   @@map("attempt_questions")
 }
 
 model StudentAnswer {
-  id                String        @id @default(cuid()) @map("student_answer_id")
-  attemptId         String        @map("attempt_id")
-  attemptQuestionId String        @unique @map("attempt_question_id")
-  questionId        Int           @map("question_id")
-  submittedAnswer   Json          @map("submitted_answer")
-  isCorrect         Boolean?      @map("is_correct")
-  pointsEarned      Decimal       @default(0.00) @map("points_earned") @db.Decimal(6, 2)
-  gradingStatus     GradingStatus @default(PENDING) @map("grading_status")
-  answeredAt        DateTime      @default(now()) @map("answered_at")
+  id                    Int           @id @default(autoincrement()) @map("student_answer_id")
+  attempt_id            Int           @map("attempt_id")
+  attempt_question_id   Int           @unique @map("attempt_question_id")
+  question_id           Int           @map("question_id")
+  submitted_answer      Json          @map("submitted_answer")
+  is_correct            Boolean?      @map("is_correct")
+  points_earned         Decimal       @default(0.00) @map("points_earned") @db.Decimal(6, 2)
+  grading_status        GradingStatus @default(PENDING) @map("grading_status")
+  // Preserved from question_responses (replaced by this model)
+  response_time_seconds Int?          @default(0) @map("response_time_seconds")
+  answered_at           DateTime      @default(now()) @map("answered_at")
 
-  attempt         Attempt         @relation(fields: [attemptId], references: [id], onDelete: Cascade)
-  attemptQuestion AttemptQuestion @relation(fields: [attemptQuestionId], references: [id], onDelete: Cascade)
-  question        Question        @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  attempt         AssessmentAttempt @relation(fields: [attempt_id], references: [id], onDelete: Cascade)
+  attemptQuestion AttemptQuestion   @relation(fields: [attempt_question_id], references: [id], onDelete: Cascade)
+  question        Question          @relation(fields: [question_id], references: [id], onDelete: Restrict)
   essayGrading    EssayGrading?
 
-  @@index([attemptId])
-  @@index([questionId])
+  @@index([attempt_id])
+  @@index([question_id])
   @@map("student_answers")
 }
 
 model EssayGrading {
-  id                 String             @id @default(cuid()) @map("essay_grading_id")
-  studentAnswerId    String             @unique @map("student_answer_id")
-  aiModelName        String?            @map("ai_model_name") @db.VarChar(100)
-  rubricSnapshot     Json               @map("rubric_snapshot")
-  aiScore            Decimal?           @map("ai_score") @db.Decimal(6, 2)
-  aiMaxScore         Decimal            @map("ai_max_score") @db.Decimal(6, 2)
-  aiFeedback         String?            @map("ai_feedback") @db.Text
-  aiConfidence       Decimal?           @map("ai_confidence") @db.Decimal(4, 3)
-  instructorScore    Decimal?           @map("instructor_score") @db.Decimal(6, 2)
-  instructorFeedback String?            @map("instructor_feedback") @db.Text
-  finalScore         Decimal?           @map("final_score") @db.Decimal(6, 2)
-  reviewedByUserId   Int?               @map("reviewed_by_user_id")
-  reviewedAt         DateTime?          @map("reviewed_at")
-  status             EssayGradingStatus @default(PENDING_AI)
-  createdAt          DateTime           @default(now()) @map("created_at")
-  updatedAt          DateTime           @updatedAt @map("updated_at")
+  id                  Int                @id @default(autoincrement()) @map("essay_grading_id")
+  student_answer_id   Int                @unique @map("student_answer_id")
+  ai_model_name       String?            @map("ai_model_name") @db.VarChar(100)
+  rubric_snapshot     Json               @map("rubric_snapshot")
+  ai_score            Decimal?           @map("ai_score") @db.Decimal(6, 2)
+  ai_max_score        Decimal            @map("ai_max_score") @db.Decimal(6, 2)
+  ai_feedback         String?            @map("ai_feedback") @db.Text
+  ai_confidence       Decimal?           @map("ai_confidence") @db.Decimal(4, 3)
+  instructor_score    Decimal?           @map("instructor_score") @db.Decimal(6, 2)
+  instructor_feedback String?            @map("instructor_feedback") @db.Text
+  final_score         Decimal?           @map("final_score") @db.Decimal(6, 2)
+  reviewed_by_user_id Int?               @map("reviewed_by_user_id")
+  reviewed_at         DateTime?          @map("reviewed_at")
+  status              EssayGradingStatus @default(PENDING_AI)
+  created_at          DateTime           @default(now())
+  updated_at          DateTime           @default(now()) @updatedAt
 
-  studentAnswer StudentAnswer @relation(fields: [studentAnswerId], references: [id], onDelete: Cascade)
-  reviewer      User?         @relation("EssayGradingReviewer", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+  studentAnswer StudentAnswer @relation(fields: [student_answer_id], references: [id], onDelete: Cascade)
+  reviewer      User?         @relation("EssayGradingReviewer", fields: [reviewed_by_user_id], references: [id], onDelete: SetNull)
 
   @@index([status])
-  @@index([reviewedByUserId])
+  @@index([reviewed_by_user_id])
   @@map("essay_gradings")
 }

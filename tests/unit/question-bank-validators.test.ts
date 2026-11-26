@@ -485,7 +485,7 @@ describe("question-bank validators", () => {
   });
 
   describe("create, update & filter schemas", () => {
-    it("validates createQuestionInputSchema and rejects duplicate primary skills", () => {
+    it("validates createQuestionInputSchema and rejects duplicate primary concepts", () => {
       const valid = createQuestionInputSchema.safeParse({
         type: "true_false",
         difficulty: "easy",
@@ -493,9 +493,9 @@ describe("question-bank validators", () => {
         prompt: "الأرض كروية",
         displayData: {},
         answerKey: { correct: true },
-        skills: [
-          { skillId: 1, isPrimary: true },
-          { skillId: 2, isPrimary: false },
+        concepts: [
+          { conceptId: 1, isPrimary: true },
+          { conceptId: 2, isPrimary: false },
         ],
       });
       expect(valid.success).toBe(true);
@@ -506,9 +506,9 @@ describe("question-bank validators", () => {
         prompt: "الأرض كروية",
         displayData: {},
         answerKey: { correct: true },
-        skills: [
-          { skillId: 1, isPrimary: true },
-          { skillId: 2, isPrimary: true },
+        concepts: [
+          { conceptId: 1, isPrimary: true },
+          { conceptId: 2, isPrimary: true },
         ],
       });
       expect(twoPrimaries.success).toBe(false);

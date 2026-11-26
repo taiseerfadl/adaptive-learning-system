@@ -600,9 +600,9 @@ export function validateQuestionContent(
 // Create, Update & Filter Input Schemas
 // ============================================================================
 
-const skillLinkInputSchema = z
+const conceptLinkInputSchema = z
   .object({
-    skillId: z.number().int().positive(),
+    conceptId: z.number().int().positive(),
     isPrimary: z.boolean().default(false),
   })
   .strict();
@@ -618,7 +618,7 @@ export const createQuestionInputSchema = z
     answerKey: z.unknown(),
     gradingConfig: z.unknown().optional(),
     explanation: questionExplanationSchema.optional().nullable(),
-    skills: z.array(skillLinkInputSchema).max(20).optional(),
+    concepts: z.array(conceptLinkInputSchema).max(20).optional(),
   })
   .strict()
   .superRefine((data, ctx) => {
@@ -634,21 +634,21 @@ export const createQuestionInputSchema = z
       }
     }
 
-    if (data.skills) {
-      const primaryCount = data.skills.filter((s) => s.isPrimary).length;
+    if (data.concepts) {
+      const primaryCount = data.concepts.filter((c) => c.isPrimary).length;
       if (primaryCount > 1) {
         ctx.addIssue({
           code: "custom",
-          path: ["skills"],
-          message: "يمكن تحديد مهارة أساسية واحدة فقط للسؤال",
+          path: ["concepts"],
+          message: "يمكن تحديد مفهوم أساسي واحد فقط للسؤال",
         });
       }
-      const uniqueSkillIds = new Set(data.skills.map((s) => s.skillId));
-      if (uniqueSkillIds.size !== data.skills.length) {
+      const uniqueConceptIds = new Set(data.concepts.map((c) => c.conceptId));
+      if (uniqueConceptIds.size !== data.concepts.length) {
         ctx.addIssue({
           code: "custom",
-          path: ["skills"],
-          message: "لا يمكن تكرار نفس المهارة في السؤال",
+          path: ["concepts"],
+          message: "لا يمكن تكرار نفس المفهوم في السؤال",
         });
       }
     }
@@ -665,7 +665,7 @@ export const updateQuestionInputSchema = z
     answerKey: z.unknown().optional(),
     gradingConfig: z.unknown().optional(),
     explanation: questionExplanationSchema.optional().nullable(),
-    skills: z.array(skillLinkInputSchema).max(20).optional(),
+    concepts: z.array(conceptLinkInputSchema).max(20).optional(),
   })
   .strict()
   .superRefine((data, ctx) => {
@@ -680,21 +680,21 @@ export const updateQuestionInputSchema = z
       }
     }
 
-    if (data.skills) {
-      const primaryCount = data.skills.filter((s) => s.isPrimary).length;
+    if (data.concepts) {
+      const primaryCount = data.concepts.filter((c) => c.isPrimary).length;
       if (primaryCount > 1) {
         ctx.addIssue({
           code: "custom",
-          path: ["skills"],
-          message: "يمكن تحديد مهارة أساسية واحدة فقط للسؤال",
+          path: ["concepts"],
+          message: "يمكن تحديد مفهوم أساسي واحد فقط للسؤال",
         });
       }
-      const uniqueSkillIds = new Set(data.skills.map((s) => s.skillId));
-      if (uniqueSkillIds.size !== data.skills.length) {
+      const uniqueConceptIds = new Set(data.concepts.map((c) => c.conceptId));
+      if (uniqueConceptIds.size !== data.concepts.length) {
         ctx.addIssue({
           code: "custom",
-          path: ["skills"],
-          message: "لا يمكن تكرار نفس المهارة في السؤال",
+          path: ["concepts"],
+          message: "لا يمكن تكرار نفس المفهوم في السؤال",
         });
       }
     }
@@ -705,7 +705,7 @@ export const questionListFiltersSchema = z
     type: questionTypeSchema.optional(),
     difficulty: questionDifficultySchema.optional(),
     bloomLevel: bloomLevelSchema.optional(),
-    skillId: z.number().int().positive().optional(),
+    conceptId: z.number().int().positive().optional(),
     isActive: z.boolean().optional(),
     search: trimmedNonEmptyString(1, 200, "نص البحث").optional(),
     page: z.number().int().min(1).default(1),

@@ -102,8 +102,8 @@ export type ParsedQuestionListFilters = z.infer<
 // Question Views (Summary, Author View, Student-Safe View)
 // ============================================================================
 
-export interface QuestionSkillLink {
-  skillId: number;
+export interface QuestionConceptLink {
+  conceptId: number;
   isPrimary: boolean;
 }
 
@@ -117,7 +117,7 @@ export interface QuestionSummary {
   versionNumber: number | null;
   prompt: string;
   isActive: boolean;
-  skills: QuestionSkillLink[];
+  concepts: QuestionConceptLink[];
   createdAt: Date | string;
   updatedAt: Date | string;
 }
@@ -138,7 +138,7 @@ export interface AuthorQuestionView {
   explanation: string | null;
   answerKey: QuestionAnswerKey;
   gradingConfig: QuestionGradingConfig | null;
-  skills: QuestionSkillLink[];
+  concepts: QuestionConceptLink[];
   createdAt: Date | string;
   updatedAt: Date | string;
 }
