@@ -19,6 +19,7 @@ import {
   Settings,
   PanelLeftClose,
   PanelLeftOpen,
+  Database,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ScrollArea, Separator, TooltipProvider } from "@/components/ui";
@@ -107,6 +108,11 @@ function getNavSections(
               icon: ClipboardCheck,
             },
             {
+              label: t("nav.questionBank", undefined, "بنك الأسئلة"),
+              href: "/instructor/questions",
+              icon: Database,
+            },
+            {
               label: t("nav.liveSessions", undefined, "الجلسات المباشرة"),
               href: "/instructor/live",
               icon: Radio,
@@ -160,6 +166,11 @@ function getNavSections(
               label: t("nav.courses", undefined, "الدورات"),
               href: "/institution/courses",
               icon: ClipboardCheck,
+            },
+            {
+              label: t("nav.questionBank", undefined, "بنك الأسئلة"),
+              href: "/institution/questions",
+              icon: Database,
             },
             {
               label: t("nav.trainers", undefined, "المدربون"),
