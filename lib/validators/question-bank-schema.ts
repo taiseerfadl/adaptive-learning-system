@@ -635,14 +635,6 @@ export const createQuestionInputSchema = z
     }
 
     if (data.concepts) {
-      const primaryCount = data.concepts.filter((c) => c.isPrimary).length;
-      if (primaryCount > 1) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["concepts"],
-          message: "يمكن تحديد مفهوم أساسي واحد فقط للسؤال",
-        });
-      }
       const uniqueConceptIds = new Set(data.concepts.map((c) => c.conceptId));
       if (uniqueConceptIds.size !== data.concepts.length) {
         ctx.addIssue({
@@ -681,14 +673,6 @@ export const updateQuestionInputSchema = z
     }
 
     if (data.concepts) {
-      const primaryCount = data.concepts.filter((c) => c.isPrimary).length;
-      if (primaryCount > 1) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["concepts"],
-          message: "يمكن تحديد مفهوم أساسي واحد فقط للسؤال",
-        });
-      }
       const uniqueConceptIds = new Set(data.concepts.map((c) => c.conceptId));
       if (uniqueConceptIds.size !== data.concepts.length) {
         ctx.addIssue({
@@ -706,7 +690,9 @@ export const questionListFiltersSchema = z
     difficulty: questionDifficultySchema.optional(),
     bloomLevel: bloomLevelSchema.optional(),
     conceptId: z.number().int().positive().optional(),
+    courseId: z.number().int().positive().optional(),
     isActive: z.boolean().optional(),
+    includeArchived: z.boolean().default(false),
     search: trimmedNonEmptyString(1, 200, "نص البحث").optional(),
     page: z.number().int().min(1).default(1),
     pageSize: z.number().int().min(1).max(100).default(20),

@@ -485,7 +485,7 @@ describe("question-bank validators", () => {
   });
 
   describe("create, update & filter schemas", () => {
-    it("validates createQuestionInputSchema and rejects duplicate primary concepts", () => {
+    it("validates createQuestionInputSchema, allows multi-course primary concepts, and rejects duplicate conceptId", () => {
       const valid = createQuestionInputSchema.safeParse({
         type: "true_false",
         difficulty: "easy",
@@ -495,12 +495,12 @@ describe("question-bank validators", () => {
         answerKey: { correct: true },
         concepts: [
           { conceptId: 1, isPrimary: true },
-          { conceptId: 2, isPrimary: false },
+          { conceptId: 2, isPrimary: true },
         ],
       });
       expect(valid.success).toBe(true);
 
-      const twoPrimaries = createQuestionInputSchema.safeParse({
+      const duplicateConcept = createQuestionInputSchema.safeParse({
         type: "true_false",
         difficulty: "easy",
         prompt: "الأرض كروية",
@@ -508,10 +508,10 @@ describe("question-bank validators", () => {
         answerKey: { correct: true },
         concepts: [
           { conceptId: 1, isPrimary: true },
-          { conceptId: 2, isPrimary: true },
+          { conceptId: 1, isPrimary: false },
         ],
       });
-      expect(twoPrimaries.success).toBe(false);
+      expect(duplicateConcept.success).toBe(false);
     });
 
     it("rejects forbidden keys in updateQuestionInputSchema displayData", () => {
