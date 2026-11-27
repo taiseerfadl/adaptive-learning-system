@@ -413,6 +413,14 @@ describe("question-bank-service step 3 integration (adaptive_learning)", () => {
         },
       });
 
+      // Active question has deletedAt === null in listQuestions
+      const activeList = await listQuestions(actor, {
+        search: `${PREFIX} Soft delete used`,
+      });
+      const activeSummary = activeList.items.find((i) => i.id === q.id);
+      expect(activeSummary).toBeDefined();
+      expect(activeSummary!.deletedAt).toBeNull();
+
       await softDeleteQuestion(actor, q.id);
 
       // Version & AttemptQuestion remain intact
@@ -433,7 +441,9 @@ describe("question-bank-service step 3 integration (adaptive_learning)", () => {
         search: `${PREFIX} Soft delete used`,
         includeArchived: true,
       });
-      expect(archivedList.items.map((i) => i.id)).toContain(q.id);
+      const deletedSummary = archivedList.items.find((i) => i.id === q.id);
+      expect(deletedSummary).toBeDefined();
+      expect(typeof deletedSummary!.deletedAt).toBe("string");
 
       // Cannot update deleted question (or activate it via updateQuestion)
       await expect(
@@ -444,6 +454,13 @@ describe("question-bank-service step 3 integration (adaptive_learning)", () => {
       await restoreQuestion(actor, q.id);
       const restored = await getQuestionForAuthor(actor, q.id);
       expect(restored.isActive).toBe(true);
+
+      const restoredList = await listQuestions(actor, {
+        search: `${PREFIX} Soft delete used`,
+      });
+      const restoredSummary = restoredList.items.find((i) => i.id === q.id);
+      expect(restoredSummary).toBeDefined();
+      expect(restoredSummary!.deletedAt).toBeNull();
     });
 
     it("rejects update, softDelete, and restore by independent instructor or another institution with NOT_FOUND", async () => {

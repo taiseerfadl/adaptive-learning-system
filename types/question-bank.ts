@@ -117,6 +117,7 @@ export interface QuestionSummary {
   versionNumber: number | null;
   prompt: string;
   isActive: boolean;
+  deletedAt: string | null;
   concepts: QuestionConceptLink[];
   createdAt: Date | string;
   updatedAt: Date | string;

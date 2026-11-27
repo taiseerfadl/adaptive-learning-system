@@ -492,6 +492,7 @@ export async function listQuestions(
     versionNumber: q.currentVersion?.version_number ?? null,
     prompt: q.currentVersion?.prompt ?? "",
     isActive: q.is_active,
+    deletedAt: q.deleted_at ? q.deleted_at.toISOString() : null,
     concepts: q.questionConcepts.map((qc) => ({
       conceptId: qc.concept_id,
       isPrimary: qc.is_primary,

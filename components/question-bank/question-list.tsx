@@ -66,11 +66,9 @@ const BLOOM_LABELS: Record<string, string> = {
 function statusLabel(
   item: QuestionSummary,
 ): { text: string; variant: "success" | "secondary" | "outline" } {
-  // QuestionSummary does not expose deletedAt; treat inactive as غير نشط.
-  // The list endpoint only returns archived items when includeArchived=true,
-  // and in that case isActive is false — displayed the same way.
-  if (item.isActive) return { text: "نشط", variant: "success" };
-  return { text: "غير نشط", variant: "secondary" };
+  if (item.deletedAt !== null) return { text: "محذوف", variant: "outline" };
+  if (!item.isActive) return { text: "معطّل", variant: "secondary" };
+  return { text: "نشط", variant: "success" };
 }
 
 function truncatePrompt(prompt: string, max = 80): string {
