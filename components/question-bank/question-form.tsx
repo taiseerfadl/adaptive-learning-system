@@ -25,6 +25,7 @@ import {
   ToastViewport,
 } from "@/components/ui";
 import { MultipleChoiceEditor } from "@/components/question-bank/editors/multiple-choice-editor";
+import { MatchingEditor } from "@/components/question-bank/editors/matching-editor";
 import { OrderingEditor } from "@/components/question-bank/editors/ordering-editor";
 import { TrueFalseEditor } from "@/components/question-bank/editors/true-false-editor";
 import { useAuthoringOptions } from "@/hooks/use-authoring-options";
@@ -64,6 +65,10 @@ const formSchema = z
     trueFalseCorrect: z.boolean().nullable(),
     // ordering
     orderingItems: z.array(baseOptionItemSchema),
+    // matching
+    matchingLeftItems: z.array(baseOptionItemSchema),
+    matchingRightItems: z.array(baseOptionItemSchema),
+    matchingPairs: z.record(z.string(), z.string()),
     // concepts
     conceptSelections: z.record(
       z.string(),
@@ -97,6 +102,27 @@ const formSchema = z
 
     const { displayData, answerKey } = buildTypedContent(data);
 
+    if (data.type === "matching") {
+      const pairs = (answerKey.pairs ?? {}) as Record<string, string>;
+      for (const item of data.matchingLeftItems) {
+        if (!pairs[item.id]) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["matchingPairs", item.id],
+            message: "يجب اختيار العنصر المطابق لهذا العنصر",
+          });
+        }
+      }
+      const values = Object.values(pairs);
+      if (new Set(values).size !== values.length) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["matchingPairs"],
+          message: "لا يمكن تكرار نفس العنصر المطابق لأكثر من عنصر",
+        });
+      }
+    }
+
     const parsed = createQuestionInputSchema.safeParse({
       type: data.type,
       prompt: data.prompt,
@@ -126,6 +152,12 @@ const formSchema = z
           (first === "answerKey" && second === "correctOrder")
         ) {
           ctx.addIssue({ ...issue, path: ["orderingItems", ...rest] });
+        } else if (first === "displayData" && second === "leftItems") {
+          ctx.addIssue({ ...issue, path: ["matchingLeftItems", ...rest] });
+        } else if (first === "displayData" && second === "rightItems") {
+          ctx.addIssue({ ...issue, path: ["matchingRightItems", ...rest] });
+        } else if (first === "answerKey" && second === "pairs") {
+          ctx.addIssue({ ...issue, path: ["matchingPairs", ...rest] });
         } else if (first === "concepts") {
           ctx.addIssue({ ...issue, path: ["conceptSelections"] });
         } else {
@@ -159,6 +191,31 @@ function buildTypedContent(values: QuestionFormValues): {
           correctOrder: values.orderingItems.map((item) => item.id),
         },
       };
+    case "matching": {
+      const leftIds = new Set(values.matchingLeftItems.map((i) => i.id));
+      const rightIds = new Set(values.matchingRightItems.map((i) => i.id));
+      const cleanPairs: Record<string, string> = {};
+      for (const [leftId, rightId] of Object.entries(values.matchingPairs)) {
+        if (leftIds.has(leftId) && rightIds.has(rightId)) {
+          cleanPairs[leftId] = rightId;
+        }
+      }
+      return {
+        displayData: {
+          leftItems: values.matchingLeftItems.map((item) => ({
+            id: item.id,
+            label: item.label,
+          })),
+          rightItems: values.matchingRightItems.map((item) => ({
+            id: item.id,
+            label: item.label,
+          })),
+        },
+        answerKey: {
+          pairs: cleanPairs,
+        },
+      };
+    }
     case "multiple_choice":
     default:
       return {
@@ -250,6 +307,15 @@ export function QuestionForm({
         { id: crypto.randomUUID(), label: "" },
         { id: crypto.randomUUID(), label: "" },
       ],
+      matchingLeftItems: [
+        { id: crypto.randomUUID(), label: "" },
+        { id: crypto.randomUUID(), label: "" },
+      ],
+      matchingRightItems: [
+        { id: crypto.randomUUID(), label: "" },
+        { id: crypto.randomUUID(), label: "" },
+      ],
+      matchingPairs: {},
       conceptSelections: {},
     },
   });
@@ -423,9 +489,7 @@ export function QuestionForm({
               <SelectItem value="fill_blank" disabled>
                 ملء الفراغ
               </SelectItem>
-              <SelectItem value="matching" disabled>
-                مطابقة
-              </SelectItem>
+              <SelectItem value="matching">مطابقة</SelectItem>
               <SelectItem value="essay" disabled>
                 مقال
               </SelectItem>
@@ -479,6 +543,15 @@ export function QuestionForm({
               control={control}
               register={register}
               errors={errors}
+            />
+          )}
+          {questionType === "matching" && (
+            <MatchingEditor
+              control={control}
+              register={register}
+              errors={errors}
+              watch={watch}
+              setValue={setValue}
             />
           )}
         </div>
