@@ -25,29 +25,46 @@ import {
   ToastViewport,
 } from "@/components/ui";
 import { MultipleChoiceEditor } from "@/components/question-bank/editors/multiple-choice-editor";
+import { OrderingEditor } from "@/components/question-bank/editors/ordering-editor";
+import { TrueFalseEditor } from "@/components/question-bank/editors/true-false-editor";
 import { useAuthoringOptions } from "@/hooks/use-authoring-options";
 import {
   bloomLevelSchema,
   createQuestionInputSchema,
-  multipleChoiceAnswerKeySchema,
-  multipleChoiceDisplayDataSchema,
   questionDifficultySchema,
   questionPromptSchema,
+  questionTypeSchema,
 } from "@/lib/validators/question-bank-schema";
-import type { BloomLevel, QuestionDifficulty } from "@/types/question-bank";
+import type {
+  BloomLevel,
+  QuestionBankType,
+  QuestionDifficulty,
+} from "@/types/question-bank";
 
 // ─── Form schema (derived from server createQuestionInputSchema) ──────────────
 
+const baseOptionItemSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+});
+
 const formSchema = z
   .object({
+    type: questionTypeSchema,
     prompt: questionPromptSchema,
     difficulty: questionDifficultySchema,
     bloomLevel: bloomLevelSchema.optional().nullable(),
     defaultPoints: z.coerce.number(),
     explanation: z.string().optional().nullable(),
-    options: multipleChoiceDisplayDataSchema.shape.options,
-    shuffleable: multipleChoiceDisplayDataSchema.shape.shuffleable,
-    correctOptionId: multipleChoiceAnswerKeySchema.shape.correctOptionId,
+    // multiple_choice
+    options: z.array(baseOptionItemSchema),
+    shuffleable: z.boolean(),
+    correctOptionId: z.string(),
+    // true_false
+    trueFalseCorrect: z.boolean().nullable(),
+    // ordering
+    orderingItems: z.array(baseOptionItemSchema),
+    // concepts
     conceptSelections: z.record(
       z.string(),
       z.object({ selected: z.boolean(), isPrimary: z.boolean() }),
@@ -69,8 +86,19 @@ const formSchema = z
       });
     }
 
+    if (data.type === "true_false" && data.trueFalseCorrect === null) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["trueFalseCorrect"],
+        message: "يجب اختيار صح أو خطأ",
+      });
+      return;
+    }
+
+    const { displayData, answerKey } = buildTypedContent(data);
+
     const parsed = createQuestionInputSchema.safeParse({
-      type: "multiple_choice",
+      type: data.type,
       prompt: data.prompt,
       difficulty: data.difficulty,
       bloomLevel: data.bloomLevel ?? null,
@@ -79,13 +107,8 @@ const formSchema = z
         data.explanation && data.explanation.trim().length > 0
           ? data.explanation.trim()
           : null,
-      displayData: {
-        options: data.options,
-        shuffleable: data.shuffleable,
-      },
-      answerKey: {
-        correctOptionId: data.correctOptionId,
-      },
+      displayData,
+      answerKey,
       concepts: concepts.length > 0 ? concepts : undefined,
     });
 
@@ -96,6 +119,13 @@ const formSchema = z
           ctx.addIssue({ ...issue, path: ["options", ...rest] });
         } else if (first === "answerKey" && second === "correctOptionId") {
           ctx.addIssue({ ...issue, path: ["correctOptionId"] });
+        } else if (first === "answerKey" && second === "correct") {
+          ctx.addIssue({ ...issue, path: ["trueFalseCorrect"] });
+        } else if (
+          (first === "displayData" && second === "items") ||
+          (first === "answerKey" && second === "correctOrder")
+        ) {
+          ctx.addIssue({ ...issue, path: ["orderingItems", ...rest] });
         } else if (first === "concepts") {
           ctx.addIssue({ ...issue, path: ["conceptSelections"] });
         } else {
@@ -107,7 +137,52 @@ const formSchema = z
 
 export type QuestionFormValues = z.infer<typeof formSchema>;
 
+function buildTypedContent(values: QuestionFormValues): {
+  displayData: Record<string, unknown>;
+  answerKey: Record<string, unknown>;
+} {
+  switch (values.type) {
+    case "true_false":
+      return {
+        displayData: {},
+        answerKey: { correct: values.trueFalseCorrect },
+      };
+    case "ordering":
+      return {
+        displayData: {
+          items: values.orderingItems.map((item) => ({
+            id: item.id,
+            label: item.label,
+          })),
+        },
+        answerKey: {
+          correctOrder: values.orderingItems.map((item) => item.id),
+        },
+      };
+    case "multiple_choice":
+    default:
+      return {
+        displayData: {
+          options: values.options.map((o) => ({ id: o.id, label: o.label })),
+          shuffleable: values.shuffleable,
+        },
+        answerKey: {
+          correctOptionId: values.correctOptionId,
+        },
+      };
+  }
+}
+
 // ─── Label maps ───────────────────────────────────────────────────────────────
+
+const TYPE_LABELS: Record<QuestionBankType, string> = {
+  multiple_choice: "اختيار متعدد",
+  true_false: "صح/خطأ",
+  fill_blank: "ملء الفراغ",
+  matching: "مطابقة",
+  ordering: "ترتيب",
+  essay: "مقال",
+};
 
 const DIFFICULTY_LABELS: Record<QuestionDifficulty, string> = {
   easy: "سهل",
@@ -152,11 +227,13 @@ export function QuestionForm({
     control,
     watch,
     setValue,
+    clearErrors,
     handleSubmit,
     formState: { errors },
   } = useForm<QuestionFormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
+      type: "multiple_choice",
       prompt: "",
       difficulty: "medium",
       bloomLevel: null,
@@ -168,10 +245,16 @@ export function QuestionForm({
       ],
       correctOptionId: "",
       shuffleable: false,
+      trueFalseCorrect: null,
+      orderingItems: [
+        { id: crypto.randomUUID(), label: "" },
+        { id: crypto.randomUUID(), label: "" },
+      ],
       conceptSelections: {},
     },
   });
 
+  const questionType = watch("type");
   const conceptSelections = watch("conceptSelections");
 
   // ── Per-course primary concept validation ──
@@ -209,20 +292,17 @@ export function QuestionForm({
         ? values.explanation.trim()
         : null;
 
+    const { displayData, answerKey } = buildTypedContent(values);
+
     return {
-      type: "multiple_choice" as const,
+      type: values.type,
       prompt: values.prompt,
       difficulty: values.difficulty,
       bloomLevel: values.bloomLevel ?? null,
       defaultPoints: values.defaultPoints,
       explanation: trimmedExplanation,
-      displayData: {
-        options: values.options.map((o) => ({ id: o.id, label: o.label })),
-        shuffleable: values.shuffleable,
-      },
-      answerKey: {
-        correctOptionId: values.correctOptionId,
-      },
+      displayData,
+      answerKey,
       concepts,
     };
   };
@@ -316,31 +396,35 @@ export function QuestionForm({
           <h1 className="text-2xl font-bold text-[var(--color-text)]">
             إنشاء سؤال جديد
           </h1>
-          <Badge variant="default">اختيار متعدد</Badge>
+          <Badge variant="default">
+            {TYPE_LABELS[questionType] ?? questionType}
+          </Badge>
         </div>
 
-        {/* ── Question type (selector — others disabled for now) ── */}
+        {/* ── Question type selector ── */}
         <div className="flex flex-col gap-1">
           <label className="text-sm font-medium text-[var(--color-text)]">
             نوع السؤال
           </label>
-          <Select value="multiple_choice" disabled>
-            <SelectTrigger className="w-56 opacity-70">
+          <Select
+            value={questionType}
+            onValueChange={(v) => {
+              setValue("type", v as QuestionBankType);
+              clearErrors();
+            }}
+          >
+            <SelectTrigger className="w-56">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="multiple_choice">اختيار متعدد</SelectItem>
-              <SelectItem value="true_false" disabled>
-                صح/خطأ
-              </SelectItem>
+              <SelectItem value="true_false">صح/خطأ</SelectItem>
+              <SelectItem value="ordering">ترتيب</SelectItem>
               <SelectItem value="fill_blank" disabled>
                 ملء الفراغ
               </SelectItem>
               <SelectItem value="matching" disabled>
                 مطابقة
-              </SelectItem>
-              <SelectItem value="ordering" disabled>
-                ترتيب
               </SelectItem>
               <SelectItem value="essay" disabled>
                 مقال
@@ -348,7 +432,7 @@ export function QuestionForm({
             </SelectContent>
           </Select>
           <p className="text-xs text-[var(--color-text-muted)]">
-            سيتم دعم الأنواع الأخرى لاحقًا
+            سيتم دعم بقية الأنواع لاحقًا
           </p>
         </div>
 
@@ -372,15 +456,31 @@ export function QuestionForm({
           )}
         </div>
 
-        {/* ── Multiple-choice options ── */}
+        {/* ── Type-specific editor ── */}
         <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
-          <MultipleChoiceEditor
-            control={control}
-            register={register}
-            errors={errors}
-            watch={watch}
-            setValue={setValue}
-          />
+          {questionType === "multiple_choice" && (
+            <MultipleChoiceEditor
+              control={control}
+              register={register}
+              errors={errors}
+              watch={watch}
+              setValue={setValue}
+            />
+          )}
+          {questionType === "true_false" && (
+            <TrueFalseEditor
+              errors={errors}
+              watch={watch}
+              setValue={setValue}
+            />
+          )}
+          {questionType === "ordering" && (
+            <OrderingEditor
+              control={control}
+              register={register}
+              errors={errors}
+            />
+          )}
         </div>
 
         {/* ── Difficulty, Bloom, Points ── */}
