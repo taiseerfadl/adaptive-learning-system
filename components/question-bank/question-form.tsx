@@ -25,6 +25,7 @@ import {
   ToastViewport,
 } from "@/components/ui";
 import { MultipleChoiceEditor } from "@/components/question-bank/editors/multiple-choice-editor";
+import { EssayEditor } from "@/components/question-bank/editors/essay-editor";
 import {
   FillBlankEditor,
   extractUniqueBlankIndices,
@@ -82,6 +83,17 @@ const formSchema = z
         caseSensitive: z.boolean(),
       }),
     ),
+    // essay
+    essayMaxLength: z.union([z.number(), z.string()]),
+    essayGuidelines: z.string(),
+    essaySampleAnswer: z.string(),
+    essayCriteria: z.array(
+      z.object({
+        name: z.string(),
+        maxPoints: z.union([z.number(), z.string()]),
+        description: z.string(),
+      }),
+    ),
     // concepts
     conceptSelections: z.record(
       z.string(),
@@ -113,7 +125,30 @@ const formSchema = z
       return;
     }
 
-    const { displayData, answerKey } = buildTypedContent(data);
+    const { displayData, answerKey, gradingConfig } = buildTypedContent(data);
+
+    if (data.type === "essay") {
+      const maxLen = displayData.maxLength as number;
+      if (!Number.isFinite(maxLen) || !Number.isInteger(maxLen)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["essayMaxLength"],
+          message: "يرجى إدخال عدد صحيح صالح للحد الأقصى",
+        });
+      }
+      const criteria = (gradingConfig?.criteria ?? []) as Array<{
+        maxPoints: number;
+      }>;
+      criteria.forEach((c, idx) => {
+        if (!Number.isFinite(c.maxPoints)) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["essayCriteria", idx, "maxPoints"],
+            message: "يرجى إدخال قيمة رقمية صالحة للدرجة",
+          });
+        }
+      });
+    }
 
     if (data.type === "matching") {
       const pairs = (answerKey.pairs ?? {}) as Record<string, string>;
@@ -184,6 +219,7 @@ const formSchema = z
           : null,
       displayData,
       answerKey,
+      ...(gradingConfig !== undefined ? { gradingConfig } : {}),
       concepts: concepts.length > 0 ? concepts : undefined,
     });
 
@@ -214,6 +250,14 @@ const formSchema = z
           ctx.addIssue({ ...issue, path: ["fillBlankTemplate"] });
         } else if (first === "answerKey" && second === "blanks") {
           ctx.addIssue({ ...issue, path: ["fillBlankBlanks", ...rest] });
+        } else if (first === "displayData" && second === "maxLength") {
+          ctx.addIssue({ ...issue, path: ["essayMaxLength"] });
+        } else if (first === "displayData" && second === "guidelines") {
+          ctx.addIssue({ ...issue, path: ["essayGuidelines"] });
+        } else if (first === "answerKey" && second === "sampleAnswer") {
+          ctx.addIssue({ ...issue, path: ["essaySampleAnswer"] });
+        } else if (first === "gradingConfig" && second === "criteria") {
+          ctx.addIssue({ ...issue, path: ["essayCriteria", ...rest] });
         } else if (first === "concepts") {
           ctx.addIssue({ ...issue, path: ["conceptSelections"] });
         } else {
@@ -228,6 +272,7 @@ export type QuestionFormValues = z.infer<typeof formSchema>;
 function buildTypedContent(values: QuestionFormValues): {
   displayData: Record<string, unknown>;
   answerKey: Record<string, unknown>;
+  gradingConfig?: Record<string, unknown>;
 } {
   switch (values.type) {
     case "true_false":
@@ -290,6 +335,40 @@ function buildTypedContent(values: QuestionFormValues): {
         },
         answerKey: {
           blanks,
+        },
+      };
+    }
+    case "essay": {
+      const rawMaxLen = values.essayMaxLength;
+      const maxLength =
+        typeof rawMaxLen === "string" && rawMaxLen.trim() === ""
+          ? Number.NaN
+          : Number(rawMaxLen);
+
+      const criteria = values.essayCriteria.map((c) => {
+        const rawPts = c.maxPoints;
+        const maxPoints =
+          typeof rawPts === "string" && rawPts.trim() === ""
+            ? Number.NaN
+            : Number(rawPts);
+        return {
+          name: c.name.trim(),
+          maxPoints,
+          description: c.description.trim(),
+        };
+      });
+
+      return {
+        displayData: {
+          maxLength,
+          guidelines: values.essayGuidelines.trim(),
+        },
+        answerKey: {
+          sampleAnswer: values.essaySampleAnswer.trim(),
+        },
+        gradingConfig: {
+          rubricVersion: 1,
+          criteria,
         },
       };
     }
@@ -395,6 +474,10 @@ export function QuestionForm({
       matchingPairs: {},
       fillBlankTemplate: "",
       fillBlankBlanks: [],
+      essayMaxLength: 1000,
+      essayGuidelines: "",
+      essaySampleAnswer: "",
+      essayCriteria: [{ name: "", maxPoints: 1, description: "" }],
       conceptSelections: {},
     },
   });
@@ -437,7 +520,7 @@ export function QuestionForm({
         ? values.explanation.trim()
         : null;
 
-    const { displayData, answerKey } = buildTypedContent(values);
+    const { displayData, answerKey, gradingConfig } = buildTypedContent(values);
 
     return {
       type: values.type,
@@ -448,6 +531,9 @@ export function QuestionForm({
       explanation: trimmedExplanation,
       displayData,
       answerKey,
+      ...(values.type === "essay" && gradingConfig !== undefined
+        ? { gradingConfig }
+        : {}),
       concepts,
     };
   };
@@ -567,14 +653,9 @@ export function QuestionForm({
               <SelectItem value="ordering">ترتيب</SelectItem>
               <SelectItem value="fill_blank">ملء الفراغ</SelectItem>
               <SelectItem value="matching">مطابقة</SelectItem>
-              <SelectItem value="essay" disabled>
-                مقال
-              </SelectItem>
+              <SelectItem value="essay">مقال</SelectItem>
             </SelectContent>
           </Select>
-          <p className="text-xs text-[var(--color-text-muted)]">
-            سيتم دعم بقية الأنواع لاحقًا
-          </p>
         </div>
 
         {/* ── Prompt ── */}
@@ -636,6 +717,14 @@ export function QuestionForm({
               errors={errors}
               watch={watch}
               setValue={setValue}
+            />
+          )}
+          {questionType === "essay" && (
+            <EssayEditor
+              control={control}
+              register={register}
+              errors={errors}
+              watch={watch}
             />
           )}
         </div>
