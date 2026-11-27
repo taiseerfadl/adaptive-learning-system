@@ -25,6 +25,10 @@ import {
   ToastViewport,
 } from "@/components/ui";
 import { MultipleChoiceEditor } from "@/components/question-bank/editors/multiple-choice-editor";
+import {
+  FillBlankEditor,
+  extractUniqueBlankIndices,
+} from "@/components/question-bank/editors/fill-blank-editor";
 import { MatchingEditor } from "@/components/question-bank/editors/matching-editor";
 import { OrderingEditor } from "@/components/question-bank/editors/ordering-editor";
 import { TrueFalseEditor } from "@/components/question-bank/editors/true-false-editor";
@@ -69,6 +73,15 @@ const formSchema = z
     matchingLeftItems: z.array(baseOptionItemSchema),
     matchingRightItems: z.array(baseOptionItemSchema),
     matchingPairs: z.record(z.string(), z.string()),
+    // fill_blank
+    fillBlankTemplate: z.string(),
+    fillBlankBlanks: z.array(
+      z.object({
+        index: z.number(),
+        accepted: z.array(z.string()),
+        caseSensitive: z.boolean(),
+      }),
+    ),
     // concepts
     conceptSelections: z.record(
       z.string(),
@@ -123,6 +136,42 @@ const formSchema = z
       }
     }
 
+    if (data.type === "fill_blank") {
+      const uniqueIndices = extractUniqueBlankIndices(data.fillBlankTemplate);
+      if (uniqueIndices.some((idx, pos) => idx !== pos + 1)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["fillBlankTemplate"],
+          message:
+            "أرقام الفراغات في القالب يجب أن تكون متسلسلة بدءًا من 1 دون فجوات",
+        });
+      }
+
+      data.fillBlankBlanks.forEach((blank, blankPos) => {
+        const seen = new Set<string>();
+        for (const ans of blank.accepted) {
+          const trimmed = ans.trim();
+          if (trimmed.length === 0) {
+            ctx.addIssue({
+              code: "custom",
+              path: ["fillBlankBlanks", blankPos, "accepted"],
+              message: "لا يُسمح بإجابة مقبولة فارغة",
+            });
+            break;
+          }
+          if (seen.has(trimmed)) {
+            ctx.addIssue({
+              code: "custom",
+              path: ["fillBlankBlanks", blankPos, "accepted"],
+              message: "لا يمكن تكرار نفس الإجابة المقبولة داخل الفراغ الواحد",
+            });
+            break;
+          }
+          seen.add(trimmed);
+        }
+      });
+    }
+
     const parsed = createQuestionInputSchema.safeParse({
       type: data.type,
       prompt: data.prompt,
@@ -158,6 +207,13 @@ const formSchema = z
           ctx.addIssue({ ...issue, path: ["matchingRightItems", ...rest] });
         } else if (first === "answerKey" && second === "pairs") {
           ctx.addIssue({ ...issue, path: ["matchingPairs", ...rest] });
+        } else if (
+          (first === "displayData" && second === "template") ||
+          (first === "displayData" && second === "blanksCount")
+        ) {
+          ctx.addIssue({ ...issue, path: ["fillBlankTemplate"] });
+        } else if (first === "answerKey" && second === "blanks") {
+          ctx.addIssue({ ...issue, path: ["fillBlankBlanks", ...rest] });
         } else if (first === "concepts") {
           ctx.addIssue({ ...issue, path: ["conceptSelections"] });
         } else {
@@ -213,6 +269,27 @@ function buildTypedContent(values: QuestionFormValues): {
         },
         answerKey: {
           pairs: cleanPairs,
+        },
+      };
+    }
+    case "fill_blank": {
+      const uniqueIndices = extractUniqueBlankIndices(values.fillBlankTemplate);
+      const byIndex = new Map(values.fillBlankBlanks.map((b) => [b.index, b]));
+      const blanks = uniqueIndices.map((idx) => {
+        const found = byIndex.get(idx);
+        return {
+          index: idx,
+          accepted: (found?.accepted ?? []).map((a) => a.trim()),
+          caseSensitive: found?.caseSensitive ?? false,
+        };
+      });
+      return {
+        displayData: {
+          template: values.fillBlankTemplate.trim(),
+          blanksCount: uniqueIndices.length,
+        },
+        answerKey: {
+          blanks,
         },
       };
     }
@@ -316,6 +393,8 @@ export function QuestionForm({
         { id: crypto.randomUUID(), label: "" },
       ],
       matchingPairs: {},
+      fillBlankTemplate: "",
+      fillBlankBlanks: [],
       conceptSelections: {},
     },
   });
@@ -486,9 +565,7 @@ export function QuestionForm({
               <SelectItem value="multiple_choice">اختيار متعدد</SelectItem>
               <SelectItem value="true_false">صح/خطأ</SelectItem>
               <SelectItem value="ordering">ترتيب</SelectItem>
-              <SelectItem value="fill_blank" disabled>
-                ملء الفراغ
-              </SelectItem>
+              <SelectItem value="fill_blank">ملء الفراغ</SelectItem>
               <SelectItem value="matching">مطابقة</SelectItem>
               <SelectItem value="essay" disabled>
                 مقال
@@ -549,6 +626,13 @@ export function QuestionForm({
             <MatchingEditor
               control={control}
               register={register}
+              errors={errors}
+              watch={watch}
+              setValue={setValue}
+            />
+          )}
+          {questionType === "fill_blank" && (
+            <FillBlankEditor
               errors={errors}
               watch={watch}
               setValue={setValue}
@@ -671,7 +755,7 @@ export function QuestionForm({
             <p className="text-xs text-red-400">
               {String(
                 (errors.conceptSelections as { message?: string }).message ??
-                  "يجب اختيار مفهوم واحد على الأقل",
+                "يجب اختيار مفهوم واحد على الأقل",
               )}
             </p>
           )}
