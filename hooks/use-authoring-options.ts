@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 
 export interface AuthoringConcept {
   conceptId: number;
@@ -18,6 +18,7 @@ export interface UseAuthoringOptionsReturn {
   loading: boolean;
   error: boolean;
   statusCode: number | null;
+  refetch: () => void;
 }
 
 export function useAuthoringOptions(): UseAuthoringOptionsReturn {
@@ -25,6 +26,9 @@ export function useAuthoringOptions(): UseAuthoringOptionsReturn {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [statusCode, setStatusCode] = useState<number | null>(null);
+  const [tick, setTick] = useState(0);
+
+  const refetch = useCallback(() => setTick((t) => t + 1), []);
 
   useEffect(() => {
     let cancelled = false;
@@ -70,7 +74,7 @@ export function useAuthoringOptions(): UseAuthoringOptionsReturn {
 
     void fetchOptions();
     return () => { cancelled = true; };
-  }, []);
+  }, [tick]);
 
-  return { courses, loading, error, statusCode };
+  return { courses, loading, error, statusCode, refetch };
 }
