@@ -1,12 +1,18 @@
 "use client";
 
 import * as React from "react";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Badge,
   Button,
   Checkbox,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
   EmptyState,
   Input,
   Pagination,
@@ -76,6 +82,21 @@ function truncatePrompt(prompt: string, max = 80): string {
   return prompt.slice(0, max) + "…";
 }
 
+function getActionErrorMessage(status: number): string {
+  switch (status) {
+    case 401:
+      return "يجب تسجيل الدخول للقيام بهذا الإجراء";
+    case 403:
+      return "ليس لديك صلاحية تنفيذ هذا الإجراء";
+    case 404:
+      return "السؤال المطلوب غير موجود";
+    case 409:
+      return "تعذّر تنفيذ الإجراء على السؤال في حالته الحالية";
+    default:
+      return "حدث خطأ أثناء تنفيذ العملية، يرجى المحاولة مرة أخرى";
+  }
+}
+
 // ─── Skeleton rows ───────────────────────────────────────────────────────────
 
 function SkeletonRows() {
@@ -83,7 +104,7 @@ function SkeletonRows() {
     <>
       {Array.from({ length: 5 }).map((_, i) => (
         <TableRow key={i}>
-          {Array.from({ length: 5 }).map((__, j) => (
+          {Array.from({ length: 6 }).map((__, j) => (
             <TableCell key={j}>
               <Skeleton className="h-4 w-full" />
             </TableCell>
@@ -114,6 +135,32 @@ export function QuestionList() {
 
   // Toast state
   const [toastOpen, setToastOpen] = useState(false);
+  const [toastVariant, setToastVariant] = useState<"success" | "destructive">(
+    "destructive",
+  );
+  const [toastTitle, setToastTitle] = useState("خطأ في التحميل");
+  const [toastDescription, setToastDescription] = useState(
+    "حدث خطأ أثناء تحميل الأسئلة. يرجى المحاولة مرة أخرى.",
+  );
+
+  // Action state & double-submit lock
+  const actionLockRef = useRef(false);
+  const [deleteTargetId, setDeleteTargetId] = useState<number | null>(null);
+  const [actingQuestionId, setActingQuestionId] = useState<number | null>(null);
+
+  const showToast = useCallback(
+    (
+      variant: "success" | "destructive",
+      title: string,
+      description: string,
+    ) => {
+      setToastVariant(variant);
+      setToastTitle(title);
+      setToastDescription(description);
+      setToastOpen(true);
+    },
+    [],
+  );
 
   const { data, loading, error, statusCode, refetch } = useQuestionBank({
     type: typeFilter || undefined,
@@ -125,12 +172,18 @@ export function QuestionList() {
     pageSize: PAGE_SIZE,
   });
 
-  // Show toast on generic error
-  const prevError = React.useRef(false);
+  // Show toast on generic fetch error
+  const prevError = useRef(false);
   React.useEffect(() => {
-    if (error && !prevError.current) setToastOpen(true);
+    if (error && !prevError.current) {
+      showToast(
+        "destructive",
+        "خطأ في التحميل",
+        "حدث خطأ أثناء تحميل الأسئلة. يرجى المحاولة مرة أخرى.",
+      );
+    }
     prevError.current = error;
-  }, [error]);
+  }, [error, showToast]);
 
   const handleSearch = useCallback(() => {
     setSearch(searchInput);
@@ -140,6 +193,77 @@ export function QuestionList() {
   const handleFilterChange = useCallback(() => {
     setPage(1);
   }, []);
+
+  const handleConfirmDelete = async () => {
+    if (actionLockRef.current || deleteTargetId === null) return;
+    const targetId = deleteTargetId;
+    actionLockRef.current = true;
+    setActingQuestionId(targetId);
+
+    try {
+      const res = await fetch(`/api/instructor/questions/${targetId}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+
+      if (!res.ok) {
+        showToast("destructive", "تعذّر الحذف", getActionErrorMessage(res.status));
+        return;
+      }
+
+      setDeleteTargetId(null);
+      showToast("success", "تم الحذف", "تم نقل السؤال إلى المؤرشف بنجاح");
+
+      if (!includeArchived && (data?.items.length ?? 0) <= 1 && page > 1) {
+        setPage((p) => Math.max(1, p - 1));
+      } else {
+        refetch();
+      }
+    } catch {
+      showToast(
+        "destructive",
+        "تعذّر الحذف",
+        "حدث خطأ أثناء تنفيذ العملية، يرجى المحاولة مرة أخرى",
+      );
+    } finally {
+      actionLockRef.current = false;
+      setActingQuestionId(null);
+    }
+  };
+
+  const handleRestore = async (questionId: number) => {
+    if (actionLockRef.current) return;
+    actionLockRef.current = true;
+    setActingQuestionId(questionId);
+
+    try {
+      const res = await fetch(`/api/instructor/questions/${questionId}/restore`, {
+        method: "POST",
+        credentials: "include",
+      });
+
+      if (!res.ok) {
+        showToast(
+          "destructive",
+          "تعذّر الاستعادة",
+          getActionErrorMessage(res.status),
+        );
+        return;
+      }
+
+      showToast("success", "تمت الاستعادة", "تمت استعادة السؤال بنجاح");
+      refetch();
+    } catch {
+      showToast(
+        "destructive",
+        "تعذّر الاستعادة",
+        "حدث خطأ أثناء تنفيذ العملية، يرجى المحاولة مرة أخرى",
+      );
+    } finally {
+      actionLockRef.current = false;
+      setActingQuestionId(null);
+    }
+  };
 
   // ── Render ──
 
@@ -282,6 +406,7 @@ export function QuestionList() {
                 <TableHead>الصعوبة</TableHead>
                 <TableHead>Bloom</TableHead>
                 <TableHead>الحالة</TableHead>
+                <TableHead>الإجراءات</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -313,12 +438,15 @@ export function QuestionList() {
                   <TableHead>الصعوبة</TableHead>
                   <TableHead>Bloom</TableHead>
                   <TableHead>الحالة</TableHead>
+                  <TableHead>الإجراءات</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {data.items.map((item) => {
                   const { text: stText, variant: stVariant } =
                     statusLabel(item);
+                  const isBusy = actingQuestionId !== null;
+                  const isThisActing = actingQuestionId === item.id;
                   return (
                     <TableRow key={item.id}>
                       {/* Plain text — no dangerouslySetInnerHTML */}
@@ -338,6 +466,29 @@ export function QuestionList() {
                       </TableCell>
                       <TableCell>
                         <Badge variant={stVariant}>{stText}</Badge>
+                      </TableCell>
+                      <TableCell>
+                        {item.deletedAt === null ? (
+                          <Button
+                            type="button"
+                            variant="danger"
+                            size="sm"
+                            disabled={isBusy}
+                            onClick={() => setDeleteTargetId(item.id)}
+                          >
+                            حذف
+                          </Button>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={isBusy}
+                            onClick={() => void handleRestore(item.id)}
+                          >
+                            {isThisActing ? "جارٍ الاستعادة…" : "استعادة"}
+                          </Button>
+                        )}
                       </TableCell>
                     </TableRow>
                   );
@@ -381,17 +532,61 @@ export function QuestionList() {
           </>
         )}
 
-        {/* Toast for generic errors */}
+        {/* Soft delete confirmation dialog */}
+        <Dialog
+          open={deleteTargetId !== null}
+          onOpenChange={(open) => {
+            if (!open && actingQuestionId === null) {
+              setDeleteTargetId(null);
+            }
+          }}
+        >
+          <DialogContent
+            onInteractOutside={(e) => {
+              if (actingQuestionId !== null) e.preventDefault();
+            }}
+            onEscapeKeyDown={(e) => {
+              if (actingQuestionId !== null) e.preventDefault();
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>تأكيد حذف السؤال</DialogTitle>
+              <DialogDescription>
+                سيُنقل السؤال إلى المؤرشف ويمكن استعادته
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={actingQuestionId !== null}
+                onClick={() => setDeleteTargetId(null)}
+              >
+                إلغاء
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                size="sm"
+                disabled={actingQuestionId !== null}
+                onClick={() => void handleConfirmDelete()}
+              >
+                {actingQuestionId !== null ? "جارٍ الحذف…" : "تأكيد الحذف"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Toast */}
         <Toast
-          variant="destructive"
+          variant={toastVariant}
           open={toastOpen}
           onOpenChange={setToastOpen}
         >
           <div className="flex flex-col gap-1">
-            <ToastTitle>خطأ في التحميل</ToastTitle>
-            <ToastDescription>
-              حدث خطأ أثناء تحميل الأسئلة. يرجى المحاولة مرة أخرى.
-            </ToastDescription>
+            <ToastTitle>{toastTitle}</ToastTitle>
+            <ToastDescription>{toastDescription}</ToastDescription>
           </div>
           <ToastClose />
         </Toast>
