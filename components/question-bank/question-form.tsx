@@ -8,12 +8,14 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import {
   Badge,
   Button,
+  Checkbox,
   Input,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Skeleton,
   Toast,
   ToastClose,
   ToastDescription,
@@ -34,11 +36,14 @@ import {
   DIFFICULTY_LABELS,
   TYPE_LABELS,
   buildRequestBody,
+  buildUpdateRequestBody,
   createDefaultFormValues,
   formSchema,
+  viewToFormValues,
   type QuestionFormValues,
 } from "@/lib/question-bank/form-schema";
 import type {
+  AuthorQuestionView,
   BloomLevel,
   QuestionBankType,
   QuestionDifficulty,
@@ -49,14 +54,24 @@ export type { QuestionFormValues } from "@/lib/question-bank/form-schema";
 // ─── Props ────────────────────────────────────────────────────────────────────
 
 interface QuestionFormProps {
+  mode?: "create" | "edit";
+  questionId?: number;
   returnPath?: string;
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export function QuestionForm({
+  mode = "create",
+  questionId,
   returnPath = "/instructor/questions",
 }: QuestionFormProps) {
+  const isEditMode = mode === "edit";
+  const isValidQuestionId =
+    typeof questionId === "number" &&
+    Number.isSafeInteger(questionId) &&
+    questionId > 0;
+
   const router = useRouter();
   const {
     courses,
@@ -77,6 +92,17 @@ export function QuestionForm({
   );
   const [toastMsg, setToastMsg] = useState("");
 
+  // Edit mode question fetch state
+  const [questionLoading, setQuestionLoading] = useState(
+    isEditMode && isValidQuestionId,
+  );
+  const [questionLoaded, setQuestionLoaded] = useState(!isEditMode);
+  const [questionStatusCode, setQuestionStatusCode] = useState<number | null>(
+    null,
+  );
+  const [questionFetchError, setQuestionFetchError] = useState(false);
+  const [questionFetchTick, setQuestionFetchTick] = useState(0);
+
   useEffect(() => {
     return () => {
       if (redirectTimerRef.current) {
@@ -90,6 +116,7 @@ export function QuestionForm({
     control,
     watch,
     setValue,
+    reset,
     clearErrors,
     handleSubmit,
     formState: { errors },
@@ -97,6 +124,60 @@ export function QuestionForm({
     resolver: zodResolver(formSchema),
     defaultValues: createDefaultFormValues(),
   });
+
+  useEffect(() => {
+    if (!isEditMode || !isValidQuestionId) return;
+    let cancelled = false;
+
+    async function fetchQuestion() {
+      setQuestionLoading(true);
+      setQuestionFetchError(false);
+      setQuestionStatusCode(null);
+
+      try {
+        const res = await fetch(`/api/instructor/questions/${questionId}`, {
+          credentials: "include",
+        });
+
+        if (cancelled) return;
+        setQuestionStatusCode(res.status);
+
+        if (res.status === 401 || res.status === 403 || res.status === 404) {
+          setQuestionLoaded(false);
+          return;
+        }
+
+        if (!res.ok) {
+          setQuestionFetchError(true);
+          setQuestionLoaded(false);
+          return;
+        }
+
+        const json = await res.json();
+        if (cancelled) return;
+
+        if (json?.success && json?.data) {
+          reset(viewToFormValues(json.data as AuthorQuestionView));
+          setQuestionLoaded(true);
+        } else {
+          setQuestionFetchError(true);
+          setQuestionLoaded(false);
+        }
+      } catch {
+        if (cancelled) return;
+        setQuestionFetchError(true);
+        setQuestionLoaded(false);
+        setQuestionStatusCode(null);
+      } finally {
+        if (!cancelled) setQuestionLoading(false);
+      }
+    }
+
+    void fetchQuestion();
+    return () => {
+      cancelled = true;
+    };
+  }, [isEditMode, isValidQuestionId, questionId, questionFetchTick, reset]);
 
   const questionType = watch("type");
   const conceptSelections = watch("conceptSelections");
@@ -138,9 +219,16 @@ export function QuestionForm({
     let succeeded = false;
 
     try {
-      const body = buildRequestBody(values);
-      const res = await fetch("/api/instructor/questions", {
-        method: "POST",
+      const url = isEditMode
+        ? `/api/instructor/questions/${questionId}`
+        : "/api/instructor/questions";
+      const method = isEditMode ? "PATCH" : "POST";
+      const body = isEditMode
+        ? buildUpdateRequestBody(values)
+        : buildRequestBody(values);
+
+      const res = await fetch(url, {
+        method,
         credentials: "include",
         headers: {
           "Content-Type": "application/json",
@@ -155,7 +243,17 @@ export function QuestionForm({
         return;
       }
       if (res.status === 403) {
-        setToastMsg("ليس لديك صلاحية لإنشاء الأسئلة");
+        setToastMsg(
+          isEditMode
+            ? "ليس لديك صلاحية لتعديل هذا السؤال"
+            : "ليس لديك صلاحية لإنشاء الأسئلة",
+        );
+        setToastVariant("destructive");
+        setToastOpen(true);
+        return;
+      }
+      if (res.status === 404 && isEditMode) {
+        setToastMsg("السؤال المطلوب غير موجود أو تم حذفه");
         setToastVariant("destructive");
         setToastOpen(true);
         return;
@@ -168,7 +266,9 @@ export function QuestionForm({
       }
 
       succeeded = true;
-      setToastMsg("تم إنشاء السؤال بنجاح");
+      setToastMsg(
+        isEditMode ? "تم تحديث السؤال بنجاح" : "تم إنشاء السؤال بنجاح",
+      );
       setToastVariant("success");
       setToastOpen(true);
       redirectTimerRef.current = setTimeout(
@@ -187,8 +287,20 @@ export function QuestionForm({
     }
   };
 
-  // ── Auth guard on authoring-options endpoint (static text only) ──
-  if (coursesStatusCode === 401) {
+  // ── Guards (invalid ID, 401/403/404, loading, fetch error) ──
+  if (isEditMode && !isValidQuestionId) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-4 py-24 text-center">
+        <p className="text-lg font-semibold text-[var(--color-text)]">
+          معرّف السؤال غير صالح
+        </p>
+        <Button variant="outline" onClick={() => router.push(returnPath)}>
+          العودة إلى بنك الأسئلة
+        </Button>
+      </div>
+    );
+  }
+  if (coursesStatusCode === 401 || questionStatusCode === 401) {
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-24 text-center">
         <p className="text-lg font-semibold text-[var(--color-text)]">
@@ -197,12 +309,48 @@ export function QuestionForm({
       </div>
     );
   }
-  if (coursesStatusCode === 403) {
+  if (coursesStatusCode === 403 || questionStatusCode === 403) {
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-24 text-center">
         <p className="text-lg font-semibold text-[var(--color-text)]">
           ليس لديك صلاحية الوصول إلى هذه الصفحة
         </p>
+      </div>
+    );
+  }
+  if (isEditMode && questionStatusCode === 404) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-4 py-24 text-center">
+        <p className="text-lg font-semibold text-[var(--color-text)]">
+          السؤال المطلوب غير موجود أو تم حذفه
+        </p>
+        <Button variant="outline" onClick={() => router.push(returnPath)}>
+          العودة إلى بنك الأسئلة
+        </Button>
+      </div>
+    );
+  }
+  if (isEditMode && questionFetchError) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-4 py-24 text-center">
+        <p className="text-lg font-semibold text-[var(--color-text)]">
+          تعذّر تحميل بيانات السؤال
+        </p>
+        <Button
+          variant="outline"
+          onClick={() => setQuestionFetchTick((t) => t + 1)}
+        >
+          إعادة المحاولة
+        </Button>
+      </div>
+    );
+  }
+  if (isEditMode && questionLoading) {
+    return (
+      <div className="flex flex-col gap-6 p-6">
+        <Skeleton className="h-8 w-48" />
+        <Skeleton className="h-24 w-full" />
+        <Skeleton className="h-48 w-full" />
       </div>
     );
   }
@@ -217,7 +365,7 @@ export function QuestionForm({
         {/* ── Page header ── */}
         <div className="flex items-center justify-between">
           <h1 className="text-2xl font-bold text-[var(--color-text)]">
-            إنشاء سؤال جديد
+            {isEditMode ? "تعديل السؤال" : "إنشاء سؤال جديد"}
           </h1>
           <Badge variant="default">
             {TYPE_LABELS[questionType] ?? questionType}
@@ -231,7 +379,9 @@ export function QuestionForm({
           </label>
           <Select
             value={questionType}
+            disabled={isEditMode}
             onValueChange={(v) => {
+              if (isEditMode) return;
               setValue("type", v as QuestionBankType);
               clearErrors();
             }}
@@ -248,6 +398,11 @@ export function QuestionForm({
               <SelectItem value="essay">مقال</SelectItem>
             </SelectContent>
           </Select>
+          {isEditMode && (
+            <p className="text-xs text-[var(--color-text-muted)]">
+              لا يمكن تغيير نوع السؤال بعد إنشائه
+            </p>
+          )}
         </div>
 
         {/* ── Prompt ── */}
@@ -440,6 +595,17 @@ export function QuestionForm({
           }
         />
 
+        {/* ── Active toggle (edit mode only) ── */}
+        {isEditMode && (
+          <label className="flex w-fit cursor-pointer items-center gap-2 text-sm text-[var(--color-text)]">
+            <Checkbox
+              checked={watch("isActive") ?? true}
+              onCheckedChange={(checked) => setValue("isActive", !!checked)}
+            />
+            السؤال نشط
+          </label>
+        )}
+
         {/* ── Actions ── */}
         <div className="flex justify-end gap-3 border-t border-[var(--color-border)] pt-4">
           <Button
@@ -450,8 +616,20 @@ export function QuestionForm({
           >
             إلغاء
           </Button>
-          <Button type="submit" disabled={submitting || coursesLoading}>
-            {submitting ? "جارٍ الحفظ…" : "حفظ السؤال"}
+          <Button
+            type="submit"
+            disabled={
+              submitting ||
+              coursesLoading ||
+              coursesError ||
+              (isEditMode && (questionLoading || !questionLoaded))
+            }
+          >
+            {submitting
+              ? "جارٍ الحفظ…"
+              : isEditMode
+                ? "حفظ التعديلات"
+                : "حفظ السؤال"}
           </Button>
         </div>
       </form>

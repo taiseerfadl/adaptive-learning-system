@@ -8,9 +8,22 @@ import {
   questionTypeSchema,
 } from "@/lib/validators/question-bank-schema";
 import type {
+  AuthorQuestionView,
   BloomLevel,
+  EssayAnswerKey,
+  EssayDisplayData,
+  EssayGradingConfig,
+  FillBlankAnswerKey,
+  FillBlankDisplayData,
+  MatchingAnswerKey,
+  MatchingDisplayData,
+  MultipleChoiceAnswerKey,
+  MultipleChoiceDisplayData,
+  OrderingAnswerKey,
+  OrderingDisplayData,
   QuestionBankType,
   QuestionDifficulty,
+  TrueFalseAnswerKey,
 } from "@/types/question-bank";
 
 // ─── Form schema (derived from server createQuestionInputSchema) ──────────────
@@ -27,6 +40,7 @@ export const formSchema = z
     difficulty: questionDifficultySchema,
     bloomLevel: bloomLevelSchema.optional().nullable(),
     defaultPoints: z.coerce.number(),
+    isActive: z.boolean().optional(),
     explanation: z.string().optional().nullable(),
     // multiple_choice
     options: z.array(baseOptionItemSchema),
@@ -388,6 +402,118 @@ export function buildRequestBody(values: QuestionFormValues) {
   };
 }
 
+export function buildUpdateRequestBody(values: QuestionFormValues) {
+  const { type: _omittedType, ...rest } = buildRequestBody(values);
+  return {
+    ...rest,
+    isActive: values.isActive ?? true,
+  };
+}
+
+export function viewToFormValues(view: AuthorQuestionView): QuestionFormValues {
+  const base = createDefaultFormValues();
+
+  const conceptSelections: QuestionFormValues["conceptSelections"] = {};
+  for (const c of view.concepts) {
+    conceptSelections[String(c.conceptId)] = {
+      selected: true,
+      isPrimary: c.isPrimary,
+    };
+  }
+
+  const common: QuestionFormValues = {
+    ...base,
+    type: view.type,
+    prompt: view.prompt,
+    difficulty: view.difficulty,
+    bloomLevel: view.bloomLevel ?? null,
+    defaultPoints: Number(view.defaultPoints),
+    isActive: view.isActive,
+    explanation: view.explanation ?? "",
+    conceptSelections,
+  };
+
+  switch (view.type) {
+    case "multiple_choice": {
+      const dd = view.displayData as MultipleChoiceDisplayData;
+      const ak = view.answerKey as MultipleChoiceAnswerKey;
+      return {
+        ...common,
+        options: dd.options.map((o) => ({ id: o.id, label: o.label })),
+        shuffleable: Boolean(dd.shuffleable),
+        correctOptionId: ak.correctOptionId,
+      };
+    }
+    case "true_false": {
+      const ak = view.answerKey as TrueFalseAnswerKey;
+      return {
+        ...common,
+        trueFalseCorrect: Boolean(ak.correct),
+      };
+    }
+    case "ordering": {
+      const dd = view.displayData as OrderingDisplayData;
+      const ak = view.answerKey as OrderingAnswerKey;
+      const itemMap = new Map(dd.items.map((item) => [item.id, item]));
+      const ordered = ak.correctOrder
+        .map((id) => itemMap.get(id))
+        .filter((item): item is { id: string; label: string } => Boolean(item));
+      return {
+        ...common,
+        orderingItems:
+          ordered.length === dd.items.length
+            ? ordered.map((i) => ({ id: i.id, label: i.label }))
+            : dd.items.map((i) => ({ id: i.id, label: i.label })),
+      };
+    }
+    case "matching": {
+      const dd = view.displayData as MatchingDisplayData;
+      const ak = view.answerKey as MatchingAnswerKey;
+      return {
+        ...common,
+        matchingLeftItems: dd.leftItems.map((i) => ({ id: i.id, label: i.label })),
+        matchingRightItems: dd.rightItems.map((i) => ({
+          id: i.id,
+          label: i.label,
+        })),
+        matchingPairs: { ...ak.pairs },
+      };
+    }
+    case "fill_blank": {
+      const dd = view.displayData as FillBlankDisplayData;
+      const ak = view.answerKey as FillBlankAnswerKey;
+      return {
+        ...common,
+        fillBlankTemplate: dd.template,
+        fillBlankBlanks: ak.blanks.map((b) => ({
+          index: Number(b.index),
+          accepted: [...b.accepted],
+          caseSensitive: Boolean(b.caseSensitive),
+        })),
+      };
+    }
+    case "essay": {
+      const dd = view.displayData as EssayDisplayData;
+      const ak = view.answerKey as EssayAnswerKey;
+      const gc = view.gradingConfig as EssayGradingConfig | null;
+      return {
+        ...common,
+        essayMaxLength: Number(dd.maxLength),
+        essayGuidelines: dd.guidelines,
+        essaySampleAnswer: ak.sampleAnswer,
+        essayCriteria:
+          gc?.criteria.map((c) => ({
+            name: c.name,
+            maxPoints: Number(c.maxPoints),
+            description: c.description,
+          })) ?? common.essayCriteria,
+      };
+    }
+    default:
+      return common;
+  }
+}
+
 export function createDefaultFormValues(): QuestionFormValues {
   return {
     type: "multiple_choice",
@@ -395,6 +521,7 @@ export function createDefaultFormValues(): QuestionFormValues {
     difficulty: "medium",
     bloomLevel: null,
     defaultPoints: 1,
+    isActive: true,
     explanation: "",
     options: [
       { id: crypto.randomUUID(), label: "" },

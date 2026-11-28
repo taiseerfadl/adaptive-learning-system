@@ -469,15 +469,28 @@ export function QuestionList() {
                       </TableCell>
                       <TableCell>
                         {item.deletedAt === null ? (
-                          <Button
-                            type="button"
-                            variant="danger"
-                            size="sm"
-                            disabled={isBusy}
-                            onClick={() => setDeleteTargetId(item.id)}
-                          >
-                            حذف
-                          </Button>
+                          <div className="flex items-center gap-2">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={isBusy}
+                              onClick={() =>
+                                router.push(`${basePath}/${item.id}/edit`)
+                              }
+                            >
+                              تعديل
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="danger"
+                              size="sm"
+                              disabled={isBusy}
+                              onClick={() => setDeleteTargetId(item.id)}
+                            >
+                              حذف
+                            </Button>
+                          </div>
                         ) : (
                           <Button
                             type="button"
