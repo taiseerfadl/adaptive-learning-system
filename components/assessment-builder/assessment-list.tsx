@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useCallback, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Badge,
   Button,
@@ -122,6 +123,12 @@ function SkeletonRows() {
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export function AssessmentList() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const basePath = pathname?.startsWith("/institution/assessments")
+    ? "/institution/assessments"
+    : "/instructor/assessments";
+
   const [courseFilter, setCourseFilter] = useState<string>("");
   const [typeFilter, setTypeFilter] = useState<string>("");
   const [publishedFilter, setPublishedFilter] = useState<string>("");
@@ -324,7 +331,7 @@ export function AssessmentList() {
           <h1 className="text-2xl font-bold text-[var(--color-text)]">
             الاختبارات
           </h1>
-          <Button disabled aria-disabled="true">
+          <Button onClick={() => router.push(`${basePath}/create`)}>
             اختبار جديد
           </Button>
         </div>

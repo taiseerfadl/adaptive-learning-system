@@ -1,11 +1,5 @@
-import { AssessmentCreator as Component } from "@/components/instructor/assessment-creator";
+import { AssessmentForm } from "@/components/assessment-builder/assessment-form";
 
-export default function Page() {
-  return (
-    <Component
-      loading={false}
-      title="إنشاء تقييم"
-      description="واجهة إنشاء تقييم ضمن مساحة المدرب. المكوّن الحالي محفوظ؛ استكمال عرض السجلات والإجراءات يتطلب توصيل بيانات هذه الصفحة بالمصدر المعتمد."
-    />
-  );
+export default function InstructorCreateAssessmentPage() {
+  return <AssessmentForm returnPath="/instructor/assessments" />;
 }
