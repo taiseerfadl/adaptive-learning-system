@@ -173,6 +173,11 @@ function getNavSections(
               icon: Database,
             },
             {
+              label: t("nav.assessments", undefined, "الاختبارات"),
+              href: "/institution/assessments",
+              icon: ClipboardCheck,
+            },
+            {
               label: t("nav.trainers", undefined, "المدربون"),
               href: "/institution/instructors",
               icon: Users,
