@@ -151,7 +151,10 @@ export const createAssessmentInputSchema = z
     shuffleQuestions: z.boolean().default(false),
     shuffleOptions: z.boolean().default(false),
     fixedQuestions: z.array(fixedQuestionItemSchema).max(200).optional(),
-    randomRules: z.array(randomRuleInputSchema).max(50).optional(),
+    randomRules: z
+      .array(randomRuleInputSchema)
+      .max(15, "عدد القواعد العشوائية يجب ألا يتجاوز 15")
+      .optional(),
   })
   .strict()
   .superRefine((data, ctx) => {
@@ -199,7 +202,10 @@ export const updateAssessmentInputSchema = z
     shuffleOptions: z.boolean().optional(),
     isPublished: z.boolean().optional(),
     fixedQuestions: z.array(fixedQuestionItemSchema).max(200).optional(),
-    randomRules: z.array(randomRuleInputSchema).max(50).optional(),
+    randomRules: z
+      .array(randomRuleInputSchema)
+      .max(15, "عدد القواعد العشوائية يجب ألا يتجاوز 15")
+      .optional(),
   })
   .strict()
   .superRefine((data, ctx) => {
