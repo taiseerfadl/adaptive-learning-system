@@ -68,6 +68,19 @@ function parseOptionalPositiveInt(
   return { ok: true, value: num };
 }
 
+function parseOptionalRetakeWaitHours(
+  raw: string,
+): { ok: true; value: number | null } | { ok: false } {
+  const trimmed = raw.trim();
+  if (trimmed === "") return { ok: true, value: null };
+  if (!/^\d+$/.test(trimmed)) return { ok: false };
+  const num = Number(trimmed);
+  if (!Number.isSafeInteger(num) || num < 0 || num > 8760) {
+    return { ok: false };
+  }
+  return { ok: true, value: num };
+}
+
 function parsePassingScorePercent(
   raw: string,
 ): { ok: true; ratio: number } | { ok: false } {
@@ -87,6 +100,8 @@ const assessmentFormSchema = z
     passingScorePercent: z.string(),
     timeLimitMinutes: z.string(),
     maxAttempts: z.string(),
+    allowRetake: z.boolean(),
+    retakeWaitHours: z.string(),
     selectionMode: assessmentSelectionModeSchema,
     shuffleQuestions: z.boolean(),
     shuffleOptions: z.boolean(),
@@ -120,11 +135,20 @@ const assessmentFormSchema = z
     }
 
     const maxAttemptsParsed = parseOptionalPositiveInt(data.maxAttempts);
-    if (!maxAttemptsParsed.ok) {
+    if (data.allowRetake && !maxAttemptsParsed.ok) {
       ctx.addIssue({
         code: "custom",
         path: ["maxAttempts"],
         message: "عدد المحاولات يجب أن يكون عددًا صحيحًا موجبًا",
+      });
+    }
+
+    const retakeWaitParsed = parseOptionalRetakeWaitHours(data.retakeWaitHours);
+    if (data.allowRetake && !retakeWaitParsed.ok) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["retakeWaitHours"],
+        message: "مدة الانتظار يجب أن تكون عددًا صحيحًا بين 0 و 8760",
       });
     }
 
@@ -136,7 +160,15 @@ const assessmentFormSchema = z
         data.description.trim().length > 0 ? data.description.trim() : null,
       passingScore: passingParsed.ok ? passingParsed.ratio : 0.7,
       timeLimitMinutes: timeLimitParsed.ok ? timeLimitParsed.value : null,
-      maxAttempts: maxAttemptsParsed.ok ? maxAttemptsParsed.value : null,
+      maxAttempts:
+        data.allowRetake && maxAttemptsParsed.ok
+          ? maxAttemptsParsed.value
+          : null,
+      allowRetake: data.allowRetake,
+      retakeWaitHours:
+        data.allowRetake && retakeWaitParsed.ok
+          ? retakeWaitParsed.value
+          : null,
       selectionMode: data.selectionMode,
       shuffleQuestions: data.shuffleQuestions,
       shuffleOptions: data.shuffleOptions,
@@ -163,7 +195,13 @@ const assessmentFormSchema = z
           continue;
         }
         if (field === "timeLimitMinutes" && !timeLimitParsed.ok) continue;
-        if (field === "maxAttempts" && !maxAttemptsParsed.ok) continue;
+        if (field === "maxAttempts" && (!data.allowRetake || !maxAttemptsParsed.ok))
+          continue;
+        if (
+          field === "retakeWaitHours" &&
+          (!data.allowRetake || !retakeWaitParsed.ok)
+        )
+          continue;
         ctx.addIssue(issue);
       }
     }
@@ -180,6 +218,8 @@ function createDefaultFormValues(): AssessmentFormValues {
     passingScorePercent: "70",
     timeLimitMinutes: "",
     maxAttempts: "",
+    allowRetake: false,
+    retakeWaitHours: "",
     selectionMode: "fixed",
     shuffleQuestions: false,
     shuffleOptions: false,
@@ -196,6 +236,11 @@ function viewToFormValues(view: AuthorAssessmentView): AssessmentFormValues {
     timeLimitMinutes:
       view.timeLimitMinutes !== null ? String(view.timeLimitMinutes) : "",
     maxAttempts: view.maxAttempts !== null ? String(view.maxAttempts) : "",
+    allowRetake: view.allowRetake ?? false,
+    retakeWaitHours:
+      view.retakeWaitHours !== null && view.retakeWaitHours !== undefined
+        ? String(view.retakeWaitHours)
+        : "",
     selectionMode: view.selectionMode,
     shuffleQuestions: view.shuffleQuestions,
     shuffleOptions: view.shuffleOptions,
@@ -208,6 +253,7 @@ function buildCreateAssessmentBody(
   const passingParsed = parsePassingScorePercent(values.passingScorePercent);
   const timeLimitParsed = parseOptionalPositiveInt(values.timeLimitMinutes);
   const maxAttemptsParsed = parseOptionalPositiveInt(values.maxAttempts);
+  const retakeWaitParsed = parseOptionalRetakeWaitHours(values.retakeWaitHours);
   const trimmedDesc = values.description.trim();
 
   return {
@@ -217,7 +263,15 @@ function buildCreateAssessmentBody(
     description: trimmedDesc.length > 0 ? trimmedDesc : null,
     passingScore: passingParsed.ok ? passingParsed.ratio : 0.7,
     timeLimitMinutes: timeLimitParsed.ok ? timeLimitParsed.value : null,
-    maxAttempts: maxAttemptsParsed.ok ? maxAttemptsParsed.value : null,
+    maxAttempts:
+      values.allowRetake && maxAttemptsParsed.ok
+        ? maxAttemptsParsed.value
+        : null,
+    allowRetake: values.allowRetake,
+    retakeWaitHours:
+      values.allowRetake && retakeWaitParsed.ok
+        ? retakeWaitParsed.value
+        : null,
     selectionMode: values.selectionMode,
     shuffleQuestions: values.shuffleQuestions,
     shuffleOptions: values.shuffleOptions,
@@ -243,6 +297,7 @@ function buildUpdateAssessmentBody(
 
   const passingParsed = parsePassingScorePercent(values.passingScorePercent);
   const maxAttemptsParsed = parseOptionalPositiveInt(values.maxAttempts);
+  const retakeWaitParsed = parseOptionalRetakeWaitHours(values.retakeWaitHours);
   const supportsFixed =
     values.selectionMode === "fixed" || values.selectionMode === "hybrid";
   const supportsRandom =
@@ -254,7 +309,16 @@ function buildUpdateAssessmentBody(
     description: trimmedDesc.length > 0 ? trimmedDesc : null,
     passingScore: passingParsed.ok ? passingParsed.ratio : 0.7,
     timeLimitMinutes: timeLimitParsed.ok ? timeLimitParsed.value : null,
-    maxAttempts: maxAttemptsParsed.ok ? maxAttemptsParsed.value : null,
+    allowRetake: values.allowRetake,
+    retakeWaitHours:
+      values.allowRetake && retakeWaitParsed.ok
+        ? retakeWaitParsed.value
+        : null,
+    ...(values.allowRetake
+      ? {
+          maxAttempts: maxAttemptsParsed.ok ? maxAttemptsParsed.value : null,
+        }
+      : {}),
     selectionMode: values.selectionMode,
     shuffleQuestions: values.shuffleQuestions,
     shuffleOptions: values.shuffleOptions,
@@ -831,8 +895,8 @@ export function AssessmentForm({
           )}
         </div>
 
-        {/* ── Passing score, Time limit, Max attempts ── */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        {/* ── Passing score, Time limit ── */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-1">
             <label
               htmlFor="passing-score"
@@ -879,30 +943,76 @@ export function AssessmentForm({
               </p>
             )}
           </div>
+        </div>
 
-          <div className="flex flex-col gap-1">
-            <label
-              htmlFor="max-attempts"
-              className="text-sm font-medium text-[var(--color-text)]"
-            >
-              عدد المحاولات (اختياري)
-            </label>
-            <Input
-              id="max-attempts"
-              type="number"
-              min={1}
-              max={100}
-              step={1}
-              placeholder="غير محدود"
+        {/* ── Retake policy ── */}
+        <div className="flex flex-col gap-4 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+          <label className="flex w-fit cursor-pointer items-center gap-2 text-sm font-medium text-[var(--color-text)]">
+            <Checkbox
+              checked={watch("allowRetake")}
               disabled={submitting || isLockedByAttempts}
-              {...register("maxAttempts")}
+              onCheckedChange={(checked) => {
+                const next = !!checked;
+                setValue("allowRetake", next);
+                if (!next) {
+                  setValue("retakeWaitHours", "");
+                }
+              }}
             />
-            {errors.maxAttempts && (
-              <p className="text-xs text-red-400">
-                {errors.maxAttempts.message}
-              </p>
-            )}
-          </div>
+            السماح بإعادة الاختبار
+          </label>
+
+          {watch("allowRetake") && (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="flex flex-col gap-1">
+                <label
+                  htmlFor="max-attempts"
+                  className="text-sm font-medium text-[var(--color-text)]"
+                >
+                  عدد المحاولات (اختياري)
+                </label>
+                <Input
+                  id="max-attempts"
+                  type="number"
+                  min={1}
+                  max={100}
+                  step={1}
+                  placeholder="غير محدود"
+                  disabled={submitting || isLockedByAttempts}
+                  {...register("maxAttempts")}
+                />
+                {errors.maxAttempts && (
+                  <p className="text-xs text-red-400">
+                    {errors.maxAttempts.message}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label
+                  htmlFor="retake-wait-hours"
+                  className="text-sm font-medium text-[var(--color-text)]"
+                >
+                  مدة الانتظار بين المحاولات (بالساعات)
+                </label>
+                <Input
+                  id="retake-wait-hours"
+                  type="number"
+                  min={0}
+                  max={8760}
+                  step={1}
+                  placeholder="بلا انتظار"
+                  disabled={submitting || isLockedByAttempts}
+                  {...register("retakeWaitHours")}
+                />
+                {errors.retakeWaitHours && (
+                  <p className="text-xs text-red-400">
+                    {errors.retakeWaitHours.message}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* ── Selection mode & Shuffle options ── */}

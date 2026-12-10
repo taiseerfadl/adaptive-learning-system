@@ -586,4 +586,57 @@ describe("assessment-service integration (adaptive_learning)", () => {
     });
     expect(withDeleted.items.some((i) => i.deletedAt !== null)).toBe(true);
   });
+
+  // ── 6. Retake policy (allowRetake & retakeWaitHours) ──────────────────────
+  it("stores, updates, and locks allowRetake and retakeWaitHours after an attempt", async () => {
+    const inst1Actor = { userId: inst1UserId, role: "INSTITUTION" as const };
+
+    // Create with allowRetake=false forces retakeWaitHours=null
+    const noRetake = await createAssessment(inst1Actor, {
+      courseId: course1Id,
+      type: "short_quiz",
+      title: `${PREFIX} No Retake Quiz`,
+      allowRetake: false,
+      retakeWaitHours: 24,
+      fixedQuestions: [{ questionId: q1Id, orderIndex: 1, points: 5 }],
+    });
+    createdAssessmentIds.push(noRetake.id);
+    expect(noRetake.allowRetake).toBe(false);
+    expect(noRetake.retakeWaitHours).toBeNull();
+
+    // Update to allowRetake=true with retakeWaitHours=12
+    const enabled = await updateAssessment(inst1Actor, noRetake.id, {
+      allowRetake: true,
+      retakeWaitHours: 12,
+      maxAttempts: 3,
+      isPublished: true,
+    });
+    expect(enabled.allowRetake).toBe(true);
+    expect(enabled.retakeWaitHours).toBe(12);
+    expect(enabled.maxAttempts).toBe(3);
+
+    // Toggling allowRetake=false clears retakeWaitHours to null
+    const disabledAgain = await updateAssessment(inst1Actor, noRetake.id, {
+      allowRetake: false,
+    });
+    expect(disabledAgain.allowRetake).toBe(false);
+    expect(disabledAgain.retakeWaitHours).toBeNull();
+
+    // Record an attempt -> allowRetake & retakeWaitHours are locked (409 CONFLICT)
+    await prisma.assessmentAttempt.create({
+      data: {
+        assessment_id: noRetake.id,
+        student_id: studentUserId,
+        attempt_number: 1,
+      },
+    });
+
+    await expect(
+      updateAssessment(inst1Actor, noRetake.id, { allowRetake: true }),
+    ).rejects.toThrow(QuestionBankError);
+
+    await expect(
+      updateAssessment(inst1Actor, noRetake.id, { retakeWaitHours: 6 }),
+    ).rejects.toThrow(QuestionBankError);
+  });
 });

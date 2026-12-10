@@ -135,6 +135,8 @@ export interface AuthorAssessmentView {
   timeLimitMinutes: number | null;
   selectionMode: AssessmentSelectionMode;
   maxAttempts: number | null;
+  allowRetake: boolean;
+  retakeWaitHours: number | null;
   shuffleQuestions: boolean;
   shuffleOptions: boolean;
   isPublished: boolean;
@@ -507,6 +509,8 @@ function toAuthorAssessmentView(params: {
     time_limit_minutes: number | null;
     selection_mode: PrismaSelectionMode;
     max_attempts: number | null;
+    allow_retake: boolean;
+    retake_wait_hours: number | null;
     shuffle_questions: boolean;
     shuffle_options: boolean;
     is_published: boolean;
@@ -542,6 +546,8 @@ function toAuthorAssessmentView(params: {
     timeLimitMinutes: assessment.time_limit_minutes,
     selectionMode: FROM_PRISMA_SELECTION_MODE[assessment.selection_mode],
     maxAttempts: assessment.max_attempts,
+    allowRetake: assessment.allow_retake,
+    retakeWaitHours: assessment.retake_wait_hours,
     shuffleQuestions: assessment.shuffle_questions,
     shuffleOptions: assessment.shuffle_options,
     isPublished: assessment.is_published,
@@ -607,6 +613,10 @@ export async function createAssessment(
         time_limit_minutes: data.timeLimitMinutes ?? null,
         selection_mode: TO_PRISMA_SELECTION_MODE[data.selectionMode],
         max_attempts: data.maxAttempts ?? null,
+        allow_retake: data.allowRetake,
+        retake_wait_hours: data.allowRetake
+          ? (data.retakeWaitHours ?? null)
+          : null,
         shuffle_questions: data.shuffleQuestions,
         shuffle_options: data.shuffleOptions,
         is_published: false,
@@ -824,6 +834,8 @@ export async function updateAssessment(
         data.levelId !== undefined ||
         data.passingScore !== undefined ||
         data.maxAttempts !== undefined ||
+        data.allowRetake !== undefined ||
+        data.retakeWaitHours !== undefined ||
         data.shuffleQuestions !== undefined ||
         data.shuffleOptions !== undefined ||
         data.isPublished === true;
@@ -965,6 +977,13 @@ export async function updateAssessment(
       });
     }
 
+    const nextAllowRetake = data.allowRetake ?? existing.allow_retake;
+    const nextRetakeWaitHours = !nextAllowRetake
+      ? null
+      : data.retakeWaitHours !== undefined
+        ? data.retakeWaitHours
+        : existing.retake_wait_hours;
+
     const updated = await tx.assessment.update({
       where: { id: assessmentId },
       data: {
@@ -985,6 +1004,13 @@ export async function updateAssessment(
           : {}),
         ...(data.maxAttempts !== undefined
           ? { max_attempts: data.maxAttempts }
+          : {}),
+        ...(data.allowRetake !== undefined ||
+        data.retakeWaitHours !== undefined
+          ? {
+              allow_retake: nextAllowRetake,
+              retake_wait_hours: nextRetakeWaitHours,
+            }
           : {}),
         ...(data.shuffleQuestions !== undefined
           ? { shuffle_questions: data.shuffleQuestions }

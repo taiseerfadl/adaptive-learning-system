@@ -381,6 +381,8 @@ model Assessment {
   time_limit_minutes Int?
   selection_mode     AssessmentSelectionMode @default(FIXED) @map("selection_mode")
   max_attempts       Int?                    @map("max_attempts")
+  allow_retake       Boolean                 @default(false) @map("allow_retake")
+  retake_wait_hours  Int?                    @map("retake_wait_hours")
   shuffle_questions  Boolean                 @default(false) @map("shuffle_questions")
   shuffle_options    Boolean                 @default(false) @map("shuffle_options")
   is_published       Boolean                 @default(false) @map("is_published")

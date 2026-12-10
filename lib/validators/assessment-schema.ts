@@ -148,6 +148,14 @@ export const createAssessmentInputSchema = z
       .max(100, "الحد الأقصى للمحاولات يجب ألا يتجاوز 100")
       .nullable()
       .optional(),
+    allowRetake: z.boolean().default(false),
+    retakeWaitHours: z
+      .number()
+      .int("مدة الانتظار يجب أن تكون عددًا صحيحًا")
+      .min(0, "مدة الانتظار يجب ألا تقل عن 0 ساعة")
+      .max(8760, "مدة الانتظار يجب ألا تتجاوز 8760 ساعة")
+      .nullable()
+      .optional(),
     shuffleQuestions: z.boolean().default(false),
     shuffleOptions: z.boolean().default(false),
     fixedQuestions: z.array(fixedQuestionItemSchema).max(200).optional(),
@@ -165,7 +173,11 @@ export const createAssessmentInputSchema = z
       ctx,
     );
     validateUniqueFixedQuestionIds(data.fixedQuestions, ctx);
-  });
+  })
+  .transform((data) => ({
+    ...data,
+    retakeWaitHours: data.allowRetake ? (data.retakeWaitHours ?? null) : null,
+  }));
 
 export const updateAssessmentInputSchema = z
   .object({
@@ -198,6 +210,14 @@ export const updateAssessmentInputSchema = z
       .max(100, "الحد الأقصى للمحاولات يجب ألا يتجاوز 100")
       .nullable()
       .optional(),
+    allowRetake: z.boolean().optional(),
+    retakeWaitHours: z
+      .number()
+      .int("مدة الانتظار يجب أن تكون عددًا صحيحًا")
+      .min(0, "مدة الانتظار يجب ألا تقل عن 0 ساعة")
+      .max(8760, "مدة الانتظار يجب ألا تتجاوز 8760 ساعة")
+      .nullable()
+      .optional(),
     shuffleQuestions: z.boolean().optional(),
     shuffleOptions: z.boolean().optional(),
     isPublished: z.boolean().optional(),
@@ -216,7 +236,10 @@ export const updateAssessmentInputSchema = z
       ctx,
     );
     validateUniqueFixedQuestionIds(data.fixedQuestions, ctx);
-  });
+  })
+  .transform((data) =>
+    data.allowRetake === false ? { ...data, retakeWaitHours: null } : data,
+  );
 
 export const assessmentListFiltersSchema = z
   .object({
