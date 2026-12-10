@@ -7,6 +7,9 @@ export interface QuestionListFiltersInput {
   type?: string;
   difficulty?: string;
   bloomLevel?: string;
+  courseId?: number;
+  conceptId?: number;
+  isActive?: boolean;
   search?: string;
   includeArchived?: boolean;
   page?: number;
@@ -54,6 +57,12 @@ export function useQuestionBank(
         if (filters.type) params.set("type", filters.type);
         if (filters.difficulty) params.set("difficulty", filters.difficulty);
         if (filters.bloomLevel) params.set("bloomLevel", filters.bloomLevel);
+        if (filters.courseId != null)
+          params.set("courseId", String(filters.courseId));
+        if (filters.conceptId != null)
+          params.set("conceptId", String(filters.conceptId));
+        if (filters.isActive !== undefined)
+          params.set("isActive", String(filters.isActive));
         if (filters.search) params.set("search", filters.search);
         if (filters.includeArchived)
           params.set("includeArchived", "true");
@@ -111,6 +120,9 @@ export function useQuestionBank(
     filters.type,
     filters.difficulty,
     filters.bloomLevel,
+    filters.courseId,
+    filters.conceptId,
+    filters.isActive,
     filters.search,
     filters.includeArchived,
     filters.page,

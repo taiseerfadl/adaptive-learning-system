@@ -23,6 +23,7 @@ import {
   ToastTitle,
   ToastViewport,
 } from "@/components/ui";
+import { FixedQuestionsPicker } from "@/components/assessment-builder/fixed-questions-picker";
 import { useAuthoringOptions } from "@/hooks/use-authoring-options";
 import {
   assessmentSelectionModeSchema,
@@ -31,6 +32,7 @@ import {
   type AssessmentSelectionMode,
   type AssessmentType,
   type CreateAssessmentInput,
+  type FixedQuestionItemInput,
   type UpdateAssessmentInput,
 } from "@/lib/validators/assessment-schema";
 import type { AuthorAssessmentView } from "@/services/assessment-service";
@@ -222,6 +224,7 @@ function buildCreateAssessmentBody(
 function buildUpdateAssessmentBody(
   values: AssessmentFormValues,
   isLockedByAttempts: boolean,
+  fixedQuestions?: FixedQuestionItemInput[],
 ): UpdateAssessmentInput {
   const timeLimitParsed = parseOptionalPositiveInt(values.timeLimitMinutes);
   const trimmedDesc = values.description.trim();
@@ -236,6 +239,8 @@ function buildUpdateAssessmentBody(
 
   const passingParsed = parsePassingScorePercent(values.passingScorePercent);
   const maxAttemptsParsed = parseOptionalPositiveInt(values.maxAttempts);
+  const supportsFixed =
+    values.selectionMode === "fixed" || values.selectionMode === "hybrid";
 
   return {
     type: values.type,
@@ -247,6 +252,15 @@ function buildUpdateAssessmentBody(
     selectionMode: values.selectionMode,
     shuffleQuestions: values.shuffleQuestions,
     shuffleOptions: values.shuffleOptions,
+    ...(supportsFixed && fixedQuestions !== undefined
+      ? {
+          fixedQuestions: fixedQuestions.map((fq, idx) => ({
+            questionId: fq.questionId,
+            orderIndex: idx + 1,
+            points: fq.points,
+          })),
+        }
+      : {}),
   };
 }
 
@@ -322,6 +336,12 @@ export function AssessmentForm({
   const [assessmentFetchError, setAssessmentFetchError] = useState(false);
   const [assessmentFetchTick, setAssessmentFetchTick] = useState(0);
   const [attemptsCount, setAttemptsCount] = useState(0);
+  const [fixedQuestions, setFixedQuestions] = useState<
+    FixedQuestionItemInput[]
+  >([]);
+  const [fixedQuestionsError, setFixedQuestionsError] = useState<
+    string | undefined
+  >(undefined);
 
   useEffect(() => {
     return () => {
@@ -379,6 +399,19 @@ export function AssessmentForm({
           setAttemptsCount(
             typeof view.attemptsCount === "number" ? view.attemptsCount : 0,
           );
+          setFixedQuestions(
+            Array.isArray(view.fixedQuestions)
+              ? view.fixedQuestions.map((fq, idx) => ({
+                  questionId: fq.questionId,
+                  orderIndex:
+                    typeof fq.orderIndex === "number" && fq.orderIndex >= 1
+                      ? fq.orderIndex
+                      : idx + 1,
+                  points: fq.points,
+                }))
+              : [],
+          );
+          setFixedQuestionsError(undefined);
           reset(viewToFormValues(view));
           setAssessmentLoaded(true);
         } else {
@@ -408,6 +441,37 @@ export function AssessmentForm({
 
   const onSubmit = async (values: AssessmentFormValues) => {
     if (isSubmittingRef.current) return;
+
+    const supportsFixed =
+      values.selectionMode === "fixed" || values.selectionMode === "hybrid";
+    if (isEditMode && !isLockedByAttempts && supportsFixed) {
+      const seen = new Set<number>();
+      for (const fq of fixedQuestions) {
+        if (seen.has(fq.questionId)) {
+          const msg = "لا يمكن تكرار نفس السؤال في الاختبار";
+          setFixedQuestionsError(msg);
+          setToastMsg(msg);
+          setToastVariant("destructive");
+          setToastOpen(true);
+          return;
+        }
+        seen.add(fq.questionId);
+        if (
+          !Number.isFinite(fq.points) ||
+          fq.points <= 0 ||
+          fq.points > 1000
+        ) {
+          const msg = "يجب أن تكون درجة كل سؤال أكبر من صفر ولا تتجاوز 1000";
+          setFixedQuestionsError(msg);
+          setToastMsg(msg);
+          setToastVariant("destructive");
+          setToastOpen(true);
+          return;
+        }
+      }
+      setFixedQuestionsError(undefined);
+    }
+
     isSubmittingRef.current = true;
     setSubmitting(true);
     let succeeded = false;
@@ -418,7 +482,11 @@ export function AssessmentForm({
         : "/api/instructor/assessments";
       const method = isEditMode ? "PATCH" : "POST";
       const body = isEditMode
-        ? buildUpdateAssessmentBody(values, isLockedByAttempts)
+        ? buildUpdateAssessmentBody(
+            values,
+            isLockedByAttempts,
+            supportsFixed ? fixedQuestions : undefined,
+          )
         : buildCreateAssessmentBody(values);
 
       const res = await fetch(url, {
@@ -810,6 +878,21 @@ export function AssessmentForm({
             </label>
           </div>
         </div>
+
+        {/* ── Fixed questions picker (edit mode, fixed/hybrid) ── */}
+        {isEditMode &&
+          (selectedMode === "fixed" || selectedMode === "hybrid") && (
+            <FixedQuestionsPicker
+              courseId={Number(selectedCourseId) || 0}
+              value={fixedQuestions}
+              onChange={(next) => {
+                setFixedQuestions(next);
+                setFixedQuestionsError(undefined);
+              }}
+              disabled={submitting || isLockedByAttempts}
+              error={fixedQuestionsError}
+            />
+          )}
 
         {/* ── Actions ── */}
         <div className="flex justify-end gap-3 border-t border-[var(--color-border)] pt-4">
