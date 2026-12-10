@@ -1018,3 +1018,311 @@ export async function submitAttempt(params: {
         conceptOutcomes,
     };
 }
+
+// ---------------------------------------------------------------------------
+// قائمة وتفاصيل الاختبارات للطالب
+// ---------------------------------------------------------------------------
+
+export type StudentAssessmentState =
+    | "available"
+    | "in_progress"
+    | "wait"
+    | "no_attempts_left"
+    | "completed";
+
+export interface StudentAttemptSummary {
+    id: number;
+    status: string;
+    scorePercent: number | null;
+    submittedAt: string | null;
+}
+
+export interface StudentAssessmentSummary {
+    id: number;
+    title: string;
+    courseId: number;
+    courseTitle: string;
+    timeLimitMinutes: number | null;
+    allowRetake: boolean;
+    maxAttempts: number | null;
+    passingScore: number;
+    attemptCount: number;
+    lastAttempt: StudentAttemptSummary | null;
+    state: StudentAssessmentState;
+    availableAt: string | null;
+}
+
+export interface StudentAssessmentDetail extends StudentAssessmentSummary {
+    questionCount: number;
+}
+
+interface AttemptStateInput {
+    id: number;
+    status: string;
+    score_percent: Prisma.Decimal | null;
+    passed: boolean;
+    started_at: Date;
+    submitted_at: Date | null;
+}
+
+function computeAssessmentState(
+    assessment: {
+        time_limit_minutes: number | null;
+        allow_retake: boolean;
+        max_attempts: number | null;
+        retake_wait_hours: number | null;
+    },
+    attempts: ReadonlyArray<AttemptStateInput>,
+    now: Date,
+): {
+    state: StudentAssessmentState;
+    availableAt: string | null;
+    lastAttempt: StudentAttemptSummary | null;
+} {
+    const last = attempts.length > 0 ? attempts[attempts.length - 1]! : null;
+    let lastEffectiveStatus = last?.status ?? null;
+    let lastEffectiveSubmittedAt = last?.submitted_at ?? null;
+
+    const active = attempts.find((a) => a.status === ATTEMPT_STATUS.IN_PROGRESS);
+    if (active) {
+        const expiresAt = computeExpiry(
+            active.started_at,
+            assessment.time_limit_minutes,
+        );
+        if (!expiresAt || expiresAt > now) {
+            return {
+                state: "in_progress",
+                availableAt: null,
+                lastAttempt: last
+                    ? {
+                        id: last.id,
+                        status: last.status,
+                        scorePercent:
+                            last.score_percent !== null
+                                ? Number(last.score_percent)
+                                : null,
+                        submittedAt: last.submitted_at
+                            ? last.submitted_at.toISOString()
+                            : null,
+                    }
+                    : null,
+            };
+        }
+        if (last && last.id === active.id) {
+            lastEffectiveStatus = ATTEMPT_STATUS.EXPIRED;
+            lastEffectiveSubmittedAt = expiresAt;
+        }
+    }
+
+    const lastAttempt: StudentAttemptSummary | null = last
+        ? {
+            id: last.id,
+            status: lastEffectiveStatus!,
+            scorePercent:
+                last.score_percent !== null ? Number(last.score_percent) : null,
+            submittedAt: lastEffectiveSubmittedAt
+                ? lastEffectiveSubmittedAt.toISOString()
+                : null,
+        }
+        : null;
+
+    if (attempts.some((a) => a.passed)) {
+        return { state: "completed", availableAt: null, lastAttempt };
+    }
+
+    const limit = assessment.allow_retake ? assessment.max_attempts : 1;
+    if (limit !== null && attempts.length >= limit) {
+        return { state: "no_attempts_left", availableAt: null, lastAttempt };
+    }
+
+    if (
+        assessment.allow_retake &&
+        assessment.retake_wait_hours &&
+        assessment.retake_wait_hours > 0 &&
+        last
+    ) {
+        const lastEnd = lastEffectiveSubmittedAt ?? last.started_at;
+        const availableDate = new Date(
+            lastEnd.getTime() + assessment.retake_wait_hours * 3_600_000,
+        );
+        if (availableDate > now) {
+            return {
+                state: "wait",
+                availableAt: availableDate.toISOString(),
+                lastAttempt,
+            };
+        }
+    }
+
+    return { state: "available", availableAt: null, lastAttempt };
+}
+
+export async function listStudentAssessments(
+    studentUserId: number,
+): Promise<StudentAssessmentSummary[]> {
+    const now = new Date();
+
+    const student = await prisma.student.findUnique({
+        where: { userId: studentUserId },
+        select: { userId: true },
+    });
+    if (!student) throw new ForbiddenError("حساب الطالب غير مكتمل");
+
+    const enrollments = await prisma.courseEnrollment.findMany({
+        where: { student_id: studentUserId, status: "active" },
+        select: { course_id: true },
+    });
+    const activeCourseIds = Array.from(
+        new Set(enrollments.map((e) => e.course_id)),
+    );
+    if (activeCourseIds.length === 0) return [];
+
+    const assessments = await prisma.assessment.findMany({
+        where: {
+            course_id: { in: activeCourseIds },
+            is_published: true,
+            deleted_at: null,
+        },
+        orderBy: { id: "asc" },
+        select: {
+            id: true,
+            title: true,
+            course_id: true,
+            time_limit_minutes: true,
+            allow_retake: true,
+            max_attempts: true,
+            retake_wait_hours: true,
+            passing_score: true,
+            course: { select: { title: true } },
+        },
+    });
+    if (assessments.length === 0) return [];
+
+    const attempts = await prisma.assessmentAttempt.findMany({
+        where: {
+            student_id: studentUserId,
+            assessment_id: { in: assessments.map((a) => a.id) },
+        },
+        orderBy: { attempt_number: "asc" },
+        select: {
+            id: true,
+            assessment_id: true,
+            status: true,
+            score_percent: true,
+            passed: true,
+            started_at: true,
+            submitted_at: true,
+        },
+    });
+
+    const attemptsByAssessment = new Map<number, AttemptStateInput[]>();
+    for (const attempt of attempts) {
+        const list = attemptsByAssessment.get(attempt.assessment_id) ?? [];
+        list.push(attempt);
+        attemptsByAssessment.set(attempt.assessment_id, list);
+    }
+
+    return assessments.map((a) => {
+        const list = attemptsByAssessment.get(a.id) ?? [];
+        const { state, availableAt, lastAttempt } = computeAssessmentState(
+            a,
+            list,
+            now,
+        );
+        return {
+            id: a.id,
+            title: a.title,
+            courseId: a.course_id,
+            courseTitle: a.course.title,
+            timeLimitMinutes: a.time_limit_minutes,
+            allowRetake: a.allow_retake,
+            maxAttempts: a.max_attempts,
+            passingScore: a.passing_score,
+            attemptCount: list.length,
+            lastAttempt,
+            state,
+            availableAt,
+        };
+    });
+}
+
+export async function getStudentAssessment(
+    studentUserId: number,
+    assessmentId: number,
+): Promise<StudentAssessmentDetail> {
+    const now = new Date();
+
+    const assessment = await prisma.assessment.findFirst({
+        where: { id: assessmentId, is_published: true, deleted_at: null },
+        select: {
+            id: true,
+            title: true,
+            course_id: true,
+            time_limit_minutes: true,
+            allow_retake: true,
+            max_attempts: true,
+            retake_wait_hours: true,
+            passing_score: true,
+            course: { select: { title: true } },
+            _count: { select: { assessmentQuestions: true } },
+            randomRules: { select: { question_count: true } },
+        },
+    });
+    if (!assessment) throw new NotFoundError(ASSESSMENT_UNAVAILABLE);
+
+    const student = await prisma.student.findUnique({
+        where: { userId: studentUserId },
+        select: { userId: true },
+    });
+    if (!student) throw new ForbiddenError("حساب الطالب غير مكتمل");
+
+    const enrollment = await prisma.courseEnrollment.findFirst({
+        where: {
+            course_id: assessment.course_id,
+            student_id: studentUserId,
+            status: "active",
+        },
+        select: { id: true },
+    });
+    if (!enrollment) {
+        throw new ForbiddenError("يجب أن تكون مسجلًا في الدورة لعرض هذا الاختبار");
+    }
+
+    const attempts = await prisma.assessmentAttempt.findMany({
+        where: { assessment_id: assessmentId, student_id: studentUserId },
+        orderBy: { attempt_number: "asc" },
+        select: {
+            id: true,
+            status: true,
+            score_percent: true,
+            passed: true,
+            started_at: true,
+            submitted_at: true,
+        },
+    });
+
+    const { state, availableAt, lastAttempt } = computeAssessmentState(
+        assessment,
+        attempts,
+        now,
+    );
+    const questionCount =
+        assessment._count.assessmentQuestions +
+        assessment.randomRules.reduce((sum, r) => sum + r.question_count, 0);
+
+    return {
+        id: assessment.id,
+        title: assessment.title,
+        courseId: assessment.course_id,
+        courseTitle: assessment.course.title,
+        timeLimitMinutes: assessment.time_limit_minutes,
+        allowRetake: assessment.allow_retake,
+        maxAttempts: assessment.max_attempts,
+        passingScore: assessment.passing_score,
+        attemptCount: attempts.length,
+        lastAttempt,
+        state,
+        availableAt,
+        questionCount,
+    };
+}
