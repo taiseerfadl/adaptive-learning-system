@@ -1,10 +1,23 @@
 import { prisma } from "@/lib/db/prisma";
-import { Prisma } from "@/generated/prisma/client";
+import { GradingStatus, Prisma } from "@/generated/prisma/client";
 import {
     ForbiddenError,
     NotFoundError,
     QuestionBankError,
+    ValidationError,
 } from "@/lib/question-bank/errors";
+import { z } from "zod";
+
+export const ATTEMPT_STATUS = {
+    IN_PROGRESS: "in_progress",
+    EXPIRED: "expired",
+    SUBMITTED: "submitted",
+    GRADED: "graded",
+} as const;
+
+export type AttemptStatus = (typeof ATTEMPT_STATUS)[keyof typeof ATTEMPT_STATUS];
+
+const SUBMIT_GRACE_MS = 60_000;
 
 const ASSESSMENT_UNAVAILABLE = "الاختبار غير متاح";
 const QUESTIONS_UNAVAILABLE =
@@ -481,4 +494,527 @@ export async function startAttempt(
         }
         throw error;
     }
+}
+
+// ---------------------------------------------------------------------------
+// تسليم المحاولة والتصحيح التلقائي
+// ---------------------------------------------------------------------------
+
+export interface SubmitAnswerInput {
+    attemptQuestionId: number;
+    answer?: unknown;
+    responseTimeSeconds?: number | undefined;
+}
+
+export interface SubmitQuestionOutcome {
+    attemptQuestionId: number;
+    questionId: number;
+    gradingStatus: GradingStatus;
+    isCorrect: boolean | null;
+    pointsEarned: number;
+    maxPoints: number;
+}
+
+export interface ConceptOutcome {
+    questionId: number;
+    conceptId: number;
+    isCorrect: boolean | null;
+}
+
+export interface SubmitAttemptResult {
+    attemptId: number;
+    status: AttemptStatus;
+    score: number;
+    maxScore: number;
+    scorePercent: number;
+    passed: boolean | null;
+    hasPendingEssay: boolean;
+    submittedAt: string;
+    questions: SubmitQuestionOutcome[];
+    conceptOutcomes: ConceptOutcome[];
+}
+
+const submitAnswerItemSchema = z.object({
+    attemptQuestionId: z.number().int().positive(),
+    answer: z.unknown(),
+    responseTimeSeconds: z.number().int().min(0).max(86_400).optional(),
+});
+
+const submitAnswersSchema = z.array(submitAnswerItemSchema);
+
+function round2(value: number): number {
+    return Math.round(value * 100) / 100;
+}
+
+function normalizeBlankText(
+    raw: string,
+    config: {
+        trimWhitespace?: boolean;
+        collapseWhitespace?: boolean;
+        normalizeArabic?: boolean;
+        ignorePunctuation?: boolean;
+    } | null,
+    caseSensitive: boolean,
+): string {
+    let text = raw;
+    if (config?.trimWhitespace ?? true) {
+        text = text.trim();
+    }
+    if (config?.collapseWhitespace) {
+        text = text.replace(/\s+/g, " ");
+    }
+    if (config?.ignorePunctuation) {
+        text = text.replace(/[\p{P}\p{S}]/gu, "");
+    }
+    if (config?.normalizeArabic) {
+        text = text
+            .replace(/[\u064B-\u065F\u0670]/g, "")
+            .replace(/[أإآ]/g, "ا")
+            .replace(/ة/g, "ه")
+            .replace(/ى/g, "ي");
+    }
+    if (!caseSensitive) {
+        text = text.toLowerCase();
+    }
+    return text;
+}
+
+interface GradedAnswer {
+    isCorrect: boolean | null;
+    pointsEarned: number;
+    gradingStatus: GradingStatus;
+    submittedAnswerJson: Prisma.InputJsonValue;
+    needsEssayGrading: boolean;
+    rubricSnapshot?: Prisma.InputJsonValue;
+}
+
+function wrongAutoGraded(submittedAnswer: unknown): GradedAnswer {
+    return {
+        isCorrect: false,
+        pointsEarned: 0,
+        gradingStatus: GradingStatus.AUTO_GRADED,
+        submittedAnswerJson: (submittedAnswer ?? {}) as Prisma.InputJsonValue,
+        needsEssayGrading: false,
+    };
+}
+
+function gradeQuestionAnswer(
+    type: string,
+    maxPoints: number,
+    answerKey: unknown,
+    gradingConfig: unknown,
+    rawAnswer: unknown,
+): GradedAnswer {
+    if (rawAnswer === undefined || rawAnswer === null || typeof rawAnswer !== "object") {
+        return wrongAutoGraded(rawAnswer);
+    }
+    const ans = rawAnswer as Record<string, unknown>;
+    const key = (answerKey ?? {}) as Record<string, unknown>;
+
+    switch (type) {
+        case "multiple_choice": {
+            if (typeof ans.selectedOptionId !== "string") {
+                return wrongAutoGraded(rawAnswer);
+            }
+            const correct = ans.selectedOptionId === key.correctOptionId;
+            return {
+                isCorrect: correct,
+                pointsEarned: correct ? round2(maxPoints) : 0,
+                gradingStatus: GradingStatus.AUTO_GRADED,
+                submittedAnswerJson: rawAnswer as Prisma.InputJsonValue,
+                needsEssayGrading: false,
+            };
+        }
+
+        case "true_false": {
+            if (typeof ans.selected !== "boolean") {
+                return wrongAutoGraded(rawAnswer);
+            }
+            const correct = ans.selected === key.correct;
+            return {
+                isCorrect: correct,
+                pointsEarned: correct ? round2(maxPoints) : 0,
+                gradingStatus: GradingStatus.AUTO_GRADED,
+                submittedAnswerJson: rawAnswer as Prisma.InputJsonValue,
+                needsEssayGrading: false,
+            };
+        }
+
+        case "fill_blank": {
+            if (!Array.isArray(ans.blanks) || !Array.isArray(key.blanks)) {
+                return wrongAutoGraded(rawAnswer);
+            }
+            const keyBlanks = key.blanks as Array<{
+                index: number;
+                accepted: string[];
+                caseSensitive: boolean;
+            }>;
+            if (keyBlanks.length === 0) {
+                return wrongAutoGraded(rawAnswer);
+            }
+            const submittedByIndex = new Map<number, string>();
+            for (const item of ans.blanks) {
+                if (
+                    item &&
+                    typeof item === "object" &&
+                    typeof (item as { index?: unknown }).index === "number" &&
+                    typeof (item as { value?: unknown }).value === "string"
+                ) {
+                    submittedByIndex.set(
+                        (item as { index: number }).index,
+                        (item as { value: string }).value,
+                    );
+                }
+            }
+            const cfg =
+                gradingConfig && typeof gradingConfig === "object"
+                    ? (gradingConfig as {
+                        trimWhitespace?: boolean;
+                        collapseWhitespace?: boolean;
+                        normalizeArabic?: boolean;
+                        ignorePunctuation?: boolean;
+                    })
+                    : null;
+
+            let matched = 0;
+            for (const kb of keyBlanks) {
+                const subVal = submittedByIndex.get(kb.index);
+                if (subVal === undefined) continue;
+                const normSub = normalizeBlankText(subVal, cfg, kb.caseSensitive);
+                const isHit = kb.accepted.some(
+                    (acc) => normalizeBlankText(acc, cfg, kb.caseSensitive) === normSub,
+                );
+                if (isHit) matched++;
+            }
+            const allCorrect = matched === keyBlanks.length;
+            const pointsEarned = round2(maxPoints * (matched / keyBlanks.length));
+            return {
+                isCorrect: allCorrect,
+                pointsEarned,
+                gradingStatus: GradingStatus.AUTO_GRADED,
+                submittedAnswerJson: rawAnswer as Prisma.InputJsonValue,
+                needsEssayGrading: false,
+            };
+        }
+
+        case "matching": {
+            if (
+                !ans.pairs ||
+                typeof ans.pairs !== "object" ||
+                Array.isArray(ans.pairs) ||
+                !key.pairs ||
+                typeof key.pairs !== "object"
+            ) {
+                return wrongAutoGraded(rawAnswer);
+            }
+            const keyPairs = key.pairs as Record<string, string>;
+            const subPairs = ans.pairs as Record<string, unknown>;
+            const entries = Object.entries(keyPairs);
+            if (entries.length === 0) {
+                return wrongAutoGraded(rawAnswer);
+            }
+            let matched = 0;
+            for (const [leftId, rightId] of entries) {
+                if (subPairs[leftId] === rightId) {
+                    matched++;
+                }
+            }
+            const allCorrect = matched === entries.length;
+            const pointsEarned = round2(maxPoints * (matched / entries.length));
+            return {
+                isCorrect: allCorrect,
+                pointsEarned,
+                gradingStatus: GradingStatus.AUTO_GRADED,
+                submittedAnswerJson: rawAnswer as Prisma.InputJsonValue,
+                needsEssayGrading: false,
+            };
+        }
+
+        case "ordering": {
+            if (!Array.isArray(ans.orderedIds) || !Array.isArray(key.correctOrder)) {
+                return wrongAutoGraded(rawAnswer);
+            }
+            const correctOrder = key.correctOrder as string[];
+            const orderedIds = ans.orderedIds as unknown[];
+            if (
+                correctOrder.length === 0 ||
+                orderedIds.length !== correctOrder.length ||
+                orderedIds.some((id) => typeof id !== "string")
+            ) {
+                return wrongAutoGraded(rawAnswer);
+            }
+            const uniqueIds = new Set(orderedIds as string[]);
+            if (uniqueIds.size !== correctOrder.length) {
+                return wrongAutoGraded(rawAnswer);
+            }
+            let matched = 0;
+            for (let i = 0; i < correctOrder.length; i++) {
+                if (orderedIds[i] === correctOrder[i]) {
+                    matched++;
+                }
+            }
+            const allCorrect = matched === correctOrder.length;
+            const pointsEarned = round2(maxPoints * (matched / correctOrder.length));
+            return {
+                isCorrect: allCorrect,
+                pointsEarned,
+                gradingStatus: GradingStatus.AUTO_GRADED,
+                submittedAnswerJson: rawAnswer as Prisma.InputJsonValue,
+                needsEssayGrading: false,
+            };
+        }
+
+        case "essay": {
+            if (typeof ans.text !== "string") {
+                return wrongAutoGraded(rawAnswer);
+            }
+            return {
+                isCorrect: null,
+                pointsEarned: 0,
+                gradingStatus: GradingStatus.PENDING,
+                submittedAnswerJson: rawAnswer as Prisma.InputJsonValue,
+                needsEssayGrading: true,
+                rubricSnapshot: (gradingConfig ?? {}) as Prisma.InputJsonValue,
+            };
+        }
+
+        default:
+            return wrongAutoGraded(rawAnswer);
+    }
+}
+
+function collectPrimaryConceptOutcomes(
+    questions: ReadonlyArray<{
+        questionId: number;
+        isCorrect: boolean | null;
+        courseConcepts: ReadonlyArray<{ concept_id: number; is_primary: boolean }>;
+    }>,
+): ConceptOutcome[] {
+    const outcomes: ConceptOutcome[] = [];
+    for (const q of questions) {
+        if (q.courseConcepts.length === 0) continue;
+        const primary =
+            q.courseConcepts.find((c) => c.is_primary) ?? q.courseConcepts[0]!;
+        outcomes.push({
+            questionId: q.questionId,
+            conceptId: primary.concept_id,
+            isCorrect: q.isCorrect,
+        });
+    }
+    return outcomes;
+}
+
+export async function submitAttempt(params: {
+    studentUserId: number;
+    attemptId: number;
+    answers: SubmitAnswerInput[];
+}): Promise<SubmitAttemptResult> {
+    const parsedAnswers = submitAnswersSchema.safeParse(params.answers);
+    if (!parsedAnswers.success) {
+        throw new ValidationError("صيغة الإجابات غير صالحة", parsedAnswers.error);
+    }
+
+    const { studentUserId, attemptId } = params;
+    const submittedItems = parsedAnswers.data;
+    const now = new Date();
+
+    // التحقق من عدم تكرار attemptQuestionId في الطلب
+    const byAttemptQuestionId = new Map<number, SubmitAnswerInput>();
+    for (const item of submittedItems) {
+        if (byAttemptQuestionId.has(item.attemptQuestionId)) {
+            throw new ValidationError("لا يمكن إرسال أكثر من إجابة لنفس السؤال");
+        }
+        byAttemptQuestionId.set(item.attemptQuestionId, item);
+    }
+
+    const attempt = await prisma.assessmentAttempt.findUnique({
+        where: { id: attemptId },
+        include: {
+            assessment: {
+                select: {
+                    course_id: true,
+                    time_limit_minutes: true,
+                    passing_score: true,
+                },
+            },
+            attemptQuestions: {
+                orderBy: { order_index: "asc" },
+                include: {
+                    question: {
+                        select: {
+                            type: true,
+                            questionConcepts: {
+                                select: {
+                                    concept_id: true,
+                                    is_primary: true,
+                                    concept: { select: { course_id: true } },
+                                },
+                            },
+                        },
+                    },
+                    questionVersion: {
+                        select: {
+                            answerKey: {
+                                select: { answer_key: true, grading_config: true },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    });
+
+    if (!attempt) {
+        throw new NotFoundError("المحاولة غير موجودة");
+    }
+    if (attempt.student_id !== studentUserId) {
+        throw new ForbiddenError("لا تملك صلاحية تسليم هذه المحاولة");
+    }
+    if (attempt.status !== ATTEMPT_STATUS.IN_PROGRESS) {
+        throw new QuestionBankError("CONFLICT", "تم تسليم هذه المحاولة أو إغلاقها مسبقًا");
+    }
+
+    const expiresAt = computeExpiry(
+        attempt.started_at,
+        attempt.assessment.time_limit_minutes,
+    );
+    if (expiresAt && now.getTime() > expiresAt.getTime() + SUBMIT_GRACE_MS) {
+        await prisma.assessmentAttempt.updateMany({
+            where: { id: attempt.id, status: ATTEMPT_STATUS.IN_PROGRESS },
+            data: { status: ATTEMPT_STATUS.EXPIRED, submitted_at: expiresAt },
+        });
+        throw new QuestionBankError("CONFLICT", "انتهى وقت الاختبار");
+    }
+
+    const validAttemptQuestionIds = new Set(
+        attempt.attemptQuestions.map((aq) => aq.id),
+    );
+    for (const submittedId of byAttemptQuestionId.keys()) {
+        if (!validAttemptQuestionIds.has(submittedId)) {
+            throw new ValidationError("يوجد سؤال لا ينتمي إلى هذه المحاولة");
+        }
+    }
+
+    const gradedItems = attempt.attemptQuestions.map((aq) => {
+        const sub = byAttemptQuestionId.get(aq.id);
+        const maxPoints = Number(aq.points);
+        const type = String(aq.question.type).toLowerCase();
+        const graded = sub
+            ? gradeQuestionAnswer(
+                type,
+                maxPoints,
+                aq.questionVersion.answerKey?.answer_key,
+                aq.questionVersion.answerKey?.grading_config,
+                sub.answer,
+            )
+            : wrongAutoGraded({});
+
+        const courseConcepts = aq.question.questionConcepts
+            .filter((qc) => qc.concept.course_id === attempt.assessment.course_id)
+            .map((qc) => ({
+                concept_id: qc.concept_id,
+                is_primary: qc.is_primary,
+            }));
+
+        return {
+            attemptQuestionId: aq.id,
+            questionId: aq.question_id,
+            maxPoints,
+            responseTimeSeconds: sub?.responseTimeSeconds ?? 0,
+            graded,
+            courseConcepts,
+        };
+    });
+
+    const hasPendingEssay = gradedItems.some(
+        (item) => item.graded.gradingStatus === GradingStatus.PENDING,
+    );
+    const finalStatus: AttemptStatus = hasPendingEssay
+        ? ATTEMPT_STATUS.SUBMITTED
+        : ATTEMPT_STATUS.GRADED;
+
+    const score = round2(
+        gradedItems.reduce((sum, item) => sum + item.graded.pointsEarned, 0),
+    );
+    const maxScore = Number(attempt.max_score);
+    const scorePercent = maxScore > 0 ? round2((score / maxScore) * 100) : 0;
+    const passed: boolean | null = hasPendingEssay
+        ? null
+        : scorePercent >= attempt.assessment.passing_score * 100;
+
+    await prisma.$transaction(async (tx) => {
+        const updated = await tx.assessmentAttempt.updateMany({
+            where: { id: attempt.id, status: ATTEMPT_STATUS.IN_PROGRESS },
+            data: {
+                status: finalStatus,
+                score,
+                score_percent: scorePercent,
+                passed: passed ?? false,
+                submitted_at: now,
+                completed_at: now,
+                ...(hasPendingEssay ? {} : { graded_at: now }),
+            },
+        });
+        if (updated.count === 0) {
+            throw new QuestionBankError(
+                "CONFLICT",
+                "تم تسليم هذه المحاولة أو إغلاقها مسبقًا",
+            );
+        }
+
+        for (const item of gradedItems) {
+            const createdAnswer = await tx.studentAnswer.create({
+                data: {
+                    attempt_id: attempt.id,
+                    attempt_question_id: item.attemptQuestionId,
+                    question_id: item.questionId,
+                    submitted_answer: item.graded.submittedAnswerJson,
+                    is_correct: item.graded.isCorrect,
+                    points_earned: item.graded.pointsEarned,
+                    grading_status: item.graded.gradingStatus,
+                    response_time_seconds: item.responseTimeSeconds,
+                    answered_at: now,
+                },
+                select: { id: true },
+            });
+
+            if (item.graded.needsEssayGrading) {
+                await tx.essayGrading.create({
+                    data: {
+                        student_answer_id: createdAnswer.id,
+                        rubric_snapshot: item.graded.rubricSnapshot ?? {},
+                        ai_max_score: item.maxPoints,
+                    },
+                });
+            }
+        }
+    });
+
+    const conceptOutcomes = collectPrimaryConceptOutcomes(
+        gradedItems.map((item) => ({
+            questionId: item.questionId,
+            isCorrect: item.graded.isCorrect,
+            courseConcepts: item.courseConcepts,
+        })),
+    );
+
+    return {
+        attemptId: attempt.id,
+        status: finalStatus,
+        score,
+        maxScore,
+        scorePercent,
+        passed,
+        hasPendingEssay,
+        submittedAt: now.toISOString(),
+        questions: gradedItems.map((item) => ({
+            attemptQuestionId: item.attemptQuestionId,
+            questionId: item.questionId,
+            gradingStatus: item.graded.gradingStatus,
+            isCorrect: item.graded.isCorrect,
+            pointsEarned: item.graded.pointsEarned,
+            maxPoints: item.maxPoints,
+        })),
+        conceptOutcomes,
+    };
 }
