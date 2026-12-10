@@ -199,6 +199,177 @@ async function main() {
     },
   });
 
+  // Seed Adaptive Course, Levels, Lessons, Materials, Concepts & Assessments (idempotent)
+  let demoCourse = await prisma.course.findFirst({
+    where: { code: "PY-ADAPT-101" },
+  });
+
+  if (!demoCourse) {
+    demoCourse = await prisma.course.create({
+      data: {
+        institutionId: institution.id,
+        instructorId: instructor.id,
+        title: "أساسيات البرمجة بلغة بايثون والتفكير المنطقي",
+        code: "PY-ADAPT-101",
+        description:
+          "دورة تكيفية متكاملة لبناء أساس قوي في المتغيرات، الجمل الشرطية، والحلقات التكرارية.",
+        category: "البرمجة وعلوم الحاسب",
+        level: "beginner",
+        priceType: "free",
+        price: 0,
+        durationHours: 12,
+        durationWeeks: 4,
+        status: "published",
+        completionRequirement: "all_lessons_and_assessments",
+        passingPercentage: 70,
+      },
+    });
+
+    const lvl1 = await prisma.courseLevel.create({
+      data: {
+        courseId: demoCourse.id,
+        levelNumber: 1,
+        title: "أساسيات بايثون والمتغيرات",
+        description: "التعرف على المتغيرات وأنواع البيانات والعمليات الحسابية.",
+        orderIndex: 1,
+      },
+    });
+
+    const lvl2 = await prisma.courseLevel.create({
+      data: {
+        courseId: demoCourse.id,
+        levelNumber: 2,
+        title: "التحكم في التدفق والحلقات",
+        description: "الجمل الشرطية if/else وحلقات التكرار for و while.",
+        orderIndex: 2,
+      },
+    });
+
+    const lesson1 = await prisma.lesson.create({
+      data: {
+        levelId: lvl1.id,
+        title: "المتغيرات وأنواع البيانات",
+        objectives: "فهم تعريف المتغيرات والتمييز بين النصوص والأعداد الصحيحة والعشرية.",
+        content:
+          "المتغير هو اسم رمزي يُخزن فيه قيمة داخل الذاكرة. في بايثون لا نحتاج لتحديد النوع مسبقاً، مثل: x = 10 أو name = 'أحمد'.",
+        durationMinutes: 15,
+        orderIndex: 1,
+      },
+    });
+
+    const lesson2 = await prisma.lesson.create({
+      data: {
+        levelId: lvl2.id,
+        title: "الجمل الشرطية (if / else)",
+        objectives: "كتابة شروط منطقية لاتخاذ القرارات داخل البرنامج.",
+        content:
+          "تُستخدم الجمل الشرطية لتنفيذ كود معين بناءً على تحقق شرط منطقي، مثل: if score >= 50: print('ناجح').",
+        durationMinutes: 20,
+        orderIndex: 1,
+      },
+    });
+
+    await prisma.learningMaterial.create({
+      data: {
+        lessonId: lesson1.id,
+        title: "ملخص أنواع البيانات الأساسية",
+        type: "TEXT",
+        content: "int للأعداد الصحيحة، float للأعداد العشرية، str للنصوص، bool للقيم المنطقية.",
+        orderIndex: 1,
+      },
+    });
+
+    const concept1 = await prisma.concept.create({
+      data: {
+        courseId: demoCourse.id,
+        levelId: lvl1.id,
+        lessonId: lesson1.id,
+        name: "المتغيرات وأنواع البيانات",
+        code: "PY_VARS_TYPES",
+      },
+    });
+
+    const concept2 = await prisma.concept.create({
+      data: {
+        courseId: demoCourse.id,
+        levelId: lvl2.id,
+        lessonId: lesson2.id,
+        name: "الجمل الشرطية",
+        code: "PY_CONDITIONALS",
+      },
+    });
+
+    const quiz1 = await prisma.assessment.create({
+      data: {
+        courseId: demoCourse.id,
+        levelId: lvl1.id,
+        lessonId: lesson1.id,
+        type: "LESSON_QUIZ",
+        title: "اختبار درس المتغيرات وأنواع البيانات",
+        passingScore: 0.7,
+        timeLimitMinutes: 10,
+        maxAttempts: 3,
+      },
+    });
+
+    const q1 = await prisma.question.create({
+      data: {
+        assessmentId: quiz1.id,
+        conceptId: concept1.id,
+        questionType: "MCQ",
+        questionText: "أي من القيم التالية تمثل نوع بيانات نصي (str) في بايثون؟",
+        points: 1,
+        orderIndex: 1,
+      },
+    });
+
+    await prisma.questionOption.createMany({
+      data: [
+        { questionId: q1.id, optionText: "'مرحباً'", isCorrect: true, orderIndex: 1 },
+        { questionId: q1.id, optionText: "42", isCorrect: false, orderIndex: 2 },
+        { questionId: q1.id, optionText: "3.14", isCorrect: false, orderIndex: 3 },
+      ],
+    });
+
+    const q2 = await prisma.question.create({
+      data: {
+        assessmentId: quiz1.id,
+        conceptId: concept2.id,
+        questionType: "TRUE_FALSE",
+        questionText: "تُستخدم الكلمة المفتاحية if لاختبار شرط منطقي في بايثون.",
+        points: 1,
+        orderIndex: 2,
+      },
+    });
+
+    await prisma.questionOption.createMany({
+      data: [
+        { questionId: q2.id, optionText: "صح", isCorrect: true, orderIndex: 1 },
+        { questionId: q2.id, optionText: "خطأ", isCorrect: false, orderIndex: 2 },
+      ],
+    });
+
+    await prisma.courseEnrollment.create({
+      data: {
+        institutionId: institution.id,
+        courseId: demoCourse.id,
+        studentId: student.id,
+        status: "active",
+        paymentStatus: "paid",
+      },
+    });
+
+    await prisma.studentCourseProgress.create({
+      data: {
+        studentId: student.id,
+        courseId: demoCourse.id,
+        currentLevelNumber: 1,
+        lastLessonId: lesson1.id,
+        unlockedLevelsJson: "[1]",
+      },
+    });
+  }
+
   console.log("\nYUT-AHP authentication seed completed.\n");
   console.table([
     {

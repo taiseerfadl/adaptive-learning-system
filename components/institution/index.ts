@@ -25,3 +25,4 @@ export * from "./hr-manager";
 export * from "./finance-manager";
 export * from "./crm-manager";
 export * from "./institution-settings-view";
+export * from "./institution-section-nav";

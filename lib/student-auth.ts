@@ -1,11 +1,18 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { verifyAccessToken } from "@/lib/auth/jwt";
 import { prisma } from "@/lib/db/prisma";
 
-export async function getSessionStudentId(): Promise<number | null> {
+export async function getSessionStudentId(allowDemoFallback = false): Promise<number | null> {
   try {
     const cookieStore = await cookies();
-    const token = cookieStore.get("accessToken")?.value;
+    let token = cookieStore.get("accessToken")?.value;
+    if (!token) {
+      const headerStore = await headers();
+      const authHeader = headerStore.get("authorization");
+      if (authHeader?.startsWith("Bearer ")) {
+        token = authHeader.slice(7).trim();
+      }
+    }
     if (token) {
       const payload = verifyAccessToken(token);
       if (payload && typeof payload.userId === "number") {
@@ -16,12 +23,34 @@ export async function getSessionStudentId(): Promise<number | null> {
       }
     }
   } catch {
-    // Continue to fallback
+    // Invalid or expired token
   }
 
-  // Graceful fallback for dev/demo mode: return the first student
-  const firstStudent = await prisma.student.findFirst({
-    select: { userId: true },
-  });
-  return firstStudent?.userId ?? null;
+  if (allowDemoFallback) {
+    const firstStudent = await prisma.student.findFirst({
+      select: { userId: true },
+    });
+    return firstStudent?.userId ?? null;
+  }
+
+  return null;
+}
+
+export async function getSessionInstructorId(): Promise<number | null> {
+  try {
+    const cookieStore = await cookies();
+    const token = cookieStore.get("accessToken")?.value;
+    if (token) {
+      const payload = verifyAccessToken(token);
+      if (payload && typeof payload.userId === "number") {
+        const instructor = await prisma.instructor.findUnique({
+          where: { userId: payload.userId },
+        });
+        if (instructor) return instructor.userId;
+      }
+    }
+  } catch {
+    // Invalid or expired token
+  }
+  return null;
 }

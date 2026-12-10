@@ -1,22 +1,24 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import {
-  Briefcase,
-  Users,
-  Search,
   Plus,
-  Calendar,
-  DollarSign,
   CheckCircle,
-  XCircle,
-  Clock,
-  FileText,
-  BadgeAlert,
-  ArrowUpRight,
+  CheckCircle2,
   X,
 } from "lucide-react";
-import { Button, Card, CardContent, CardHeader, CardTitle, Badge, Input } from "@/components/ui";
+import {
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Badge,
+  Input,
+  SearchInput,
+} from "@/components/ui";
 
 interface EmployeeItem {
   id: number;
@@ -67,26 +69,33 @@ interface PayrollItem {
   notes: string | null;
 }
 
-export function HrManager() {
-  const [activeTab, setActiveTab] = useState<"employees" | "leaves" | "payroll">("employees");
+const fieldClass =
+  "w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-soft)] px-3 py-2 text-xs text-[var(--color-text)] outline-none transition-colors focus:border-[var(--color-primary-500)]";
+
+const initialEmployeeForm = {
+  fullName: "",
+  email: "",
+  phoneNumber: "",
+  nationalId: "",
+  jobTitle: "",
+  department: "الشؤون الأكاديمية",
+  employmentType: "full_time",
+  basicSalary: 700,
+};
+
+function HrManagerInner() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const activeTab = searchParams.get("tab") || "employees";
+
   const [employees, setEmployees] = useState<EmployeeItem[]>([]);
   const [leaves, setLeaves] = useState<LeaveItem[]>([]);
   const [payrolls, setPayrolls] = useState<PayrollItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [feedback, setFeedback] = useState<string | null>(null);
 
-  // Modals state
-  const [isEmployeeModalOpen, setIsEmployeeModalOpen] = useState(false);
-  const [employeeForm, setEmployeeForm] = useState({
-    fullName: "",
-    email: "",
-    phoneNumber: "",
-    nationalId: "",
-    jobTitle: "",
-    department: "الشؤون الأكاديمية",
-    employmentType: "full_time",
-    basicSalary: 700,
-  });
+  const [employeeForm, setEmployeeForm] = useState(initialEmployeeForm);
 
   const [isLeaveModalOpen, setIsLeaveModalOpen] = useState(false);
   const [leaveForm, setLeaveForm] = useState({
@@ -176,18 +185,11 @@ export function HrManager() {
       });
 
       if (res.ok) {
-        setIsEmployeeModalOpen(false);
-        setEmployeeForm({
-          fullName: "",
-          email: "",
-          phoneNumber: "",
-          nationalId: "",
-          jobTitle: "",
-          department: "الشؤون الأكاديمية",
-          employmentType: "full_time",
-          basicSalary: 700,
-        });
-        fetchEmployees();
+        setEmployeeForm(initialEmployeeForm);
+        setFeedback("تمت إضافة الموظف الجديد إلى كوادر المؤسسة بنجاح.");
+        setTimeout(() => setFeedback(null), 3500);
+        await fetchEmployees();
+        router.push("/institution/hr");
       }
     } catch (err) {
       console.error("Create employee error:", err);
@@ -212,7 +214,10 @@ export function HrManager() {
     }
   }
 
-  async function handleUpdateLeaveStatus(leaveId: number, status: "approved" | "rejected") {
+  async function handleUpdateLeaveStatus(
+    leaveId: number,
+    status: "approved" | "rejected",
+  ) {
     try {
       const res = await fetch("/api/institution/hr/leaves", {
         method: "PATCH",
@@ -255,7 +260,12 @@ export function HrManager() {
   }
 
   async function handlePaySalary(payrollId: number) {
-    if (!confirm("هل تريد تأكيد صرف الراتب وقيد المعاملة المالية في المصروفات؟")) return;
+    if (
+      !confirm(
+        "هل تريد تأكيد صرف الراتب وقيد المعاملة المالية في المصروفات؟",
+      )
+    )
+      return;
     try {
       const res = await fetch("/api/institution/hr/payrolls", {
         method: "PATCH",
@@ -273,402 +283,501 @@ export function HrManager() {
 
   return (
     <div className="space-y-6">
-      {/* Navigation Tabs */}
-      <div className="flex items-center gap-2 border-b border-slate-200">
-        <button
-          onClick={() => setActiveTab("employees")}
-          className={`pb-3 px-4 text-sm font-bold transition-all border-b-2 flex items-center gap-2 ${
-            activeTab === "employees"
-              ? "border-blue-600 text-blue-600"
-              : "border-transparent text-slate-500 hover:text-slate-800"
-          }`}
-        >
-          <Users className="h-4 w-4" />
-          الموظفون والكوادر ({employees.length})
-        </button>
-        <button
-          onClick={() => setActiveTab("leaves")}
-          className={`pb-3 px-4 text-sm font-bold transition-all border-b-2 flex items-center gap-2 ${
-            activeTab === "leaves"
-              ? "border-blue-600 text-blue-600"
-              : "border-transparent text-slate-500 hover:text-slate-800"
-          }`}
-        >
-          <Calendar className="h-4 w-4" />
-          طلبات الإجازات ({leaves.filter((l) => l.status === "pending").length} معلق)
-        </button>
-        <button
-          onClick={() => setActiveTab("payroll")}
-          className={`pb-3 px-4 text-sm font-bold transition-all border-b-2 flex items-center gap-2 ${
-            activeTab === "payroll"
-              ? "border-blue-600 text-blue-600"
-              : "border-transparent text-slate-500 hover:text-slate-800"
-          }`}
-        >
-          <DollarSign className="h-4 w-4" />
-          مسيرات الرواتب والمستحقات
-        </button>
-      </div>
+      {feedback && (
+        <div className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-[var(--color-success-soft)] px-4 py-3 text-sm font-semibold text-[var(--color-success)]">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>{feedback}</span>
+        </div>
+      )}
 
-      {/* Employees Tab */}
+      {/* TAB 1: Employees */}
       {activeTab === "employees" && (
         <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-            <div className="relative flex-1 max-w-md">
-              <Search className="absolute right-3 top-2.5 h-4 w-4 text-slate-400" />
-              <Input
-                placeholder="ابحث بالاسم أو المسمى الوظيفي أو القسم..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="pr-9 bg-slate-50 border-slate-200"
-              />
-            </div>
-            <Button
-              onClick={() => setIsEmployeeModalOpen(true)}
-              className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs"
-            >
-              <Plus className="ml-1 h-3.5 w-3.5" />
-              إضافة موظف جديد
-            </Button>
+          <div className="flex flex-col gap-3 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4 shadow-[var(--shadow-sm)] sm:flex-row sm:items-center sm:justify-between">
+            <SearchInput
+              placeholder="ابحث بالاسم أو المسمى الوظيفي أو القسم..."
+              value={search}
+              onChange={setSearch}
+              className="w-full max-w-md [&_input]:bg-[var(--color-bg-soft)]"
+            />
+            <Link href="/institution/hr?tab=add">
+              <Button size="sm" className="text-xs font-bold">
+                <Plus className="me-1 h-3.5 w-3.5" />
+                إضافة موظف جديد
+              </Button>
+            </Link>
           </div>
 
-          <Card className="border-slate-200 bg-white overflow-hidden shadow-sm">
-            <table className="w-full text-right text-xs">
-              <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
-                <tr>
-                  <th className="p-3">اسم الموظف</th>
-                  <th className="p-3">المسمى الوظيفي</th>
-                  <th className="p-3">القسم الإداري</th>
-                  <th className="p-3">نوع العقد</th>
-                  <th className="p-3">الراتب الأساسي</th>
-                  <th className="p-3">تاريخ التعيين</th>
-                  <th className="p-3">الحالة</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-slate-700">
-                {filteredEmployees.length > 0 ? (
-                  filteredEmployees.map((emp) => (
-                    <tr key={emp.id} className="hover:bg-slate-50/50">
-                      <td className="p-3 font-bold text-slate-900">
-                        {emp.fullName}
-                        {emp.phoneNumber && (
-                          <div className="text-[11px] font-normal text-slate-400">
-                            {emp.phoneNumber}
-                          </div>
-                        )}
-                      </td>
-                      <td className="p-3 font-medium text-slate-800">{emp.jobTitle}</td>
-                      <td className="p-3">{emp.department || "—"}</td>
-                      <td className="p-3">
-                        {emp.employmentType === "full_time" ? "دوام كامل" : "دوام جزئي / عقد"}
-                      </td>
-                      <td className="p-3 font-bold text-slate-900">
-                        ${emp.basicSalary.toLocaleString()}
-                      </td>
-                      <td className="p-3 text-slate-500">
-                        {new Date(emp.hireDate).toLocaleDateString("ar-EG")}
-                      </td>
-                      <td className="p-3">
-                        <Badge
-                          variant="outline"
-                          className="bg-emerald-50 text-emerald-700 border-emerald-200 text-xs"
-                        >
-                          {emp.status === "active" ? "على رأس العمل" : emp.status}
-                        </Badge>
+          <Card className="overflow-hidden shadow-[var(--shadow-sm)]">
+            <div className="overflow-x-auto">
+              <table className="w-full text-start text-xs">
+                <thead className="border-b border-[var(--color-border)] bg-[var(--color-bg-soft)] font-semibold text-[var(--color-text-secondary)]">
+                  <tr>
+                    <th className="p-3.5">اسم الموظف</th>
+                    <th className="p-3.5">المسمى الوظيفي</th>
+                    <th className="p-3.5">القسم الإداري</th>
+                    <th className="p-3.5">نوع العقد</th>
+                    <th className="p-3.5">الراتب الأساسي</th>
+                    <th className="p-3.5">تاريخ التعيين</th>
+                    <th className="p-3.5">الحالة</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--color-border)] text-[var(--color-text-secondary)]">
+                  {loading ? (
+                    <tr>
+                      <td
+                        colSpan={7}
+                        className="p-8 text-center text-[var(--color-text-muted)]"
+                      >
+                        جاري تحميل بيانات الموظفين...
                       </td>
                     </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan={7} className="p-8 text-center text-slate-400">
-                      لا يوجد موظفون مسجلون.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </Card>
-        </div>
-      )}
-
-      {/* Leaves Tab */}
-      {activeTab === "leaves" && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-            <div>
-              <h3 className="text-base font-bold text-slate-900">سجل طلبات الإجازات</h3>
-              <p className="text-xs text-slate-500">متابعة إجازات الموظفين واعتمادها</p>
-            </div>
-            <Button
-              onClick={() => setIsLeaveModalOpen(true)}
-              className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs"
-            >
-              <Plus className="ml-1 h-3.5 w-3.5" />
-              طلب إجازة جديد
-            </Button>
-          </div>
-
-          <Card className="border-slate-200 bg-white overflow-hidden shadow-sm">
-            <table className="w-full text-right text-xs">
-              <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
-                <tr>
-                  <th className="p-3">الموظف</th>
-                  <th className="p-3">نوع الإجازة</th>
-                  <th className="p-3">من تاريخ</th>
-                  <th className="p-3">إلى تاريخ</th>
-                  <th className="p-3">السبب / التبرير</th>
-                  <th className="p-3">الحالة</th>
-                  <th className="p-3">الإجراء</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-slate-700">
-                {leaves.length > 0 ? (
-                  leaves.map((leave) => (
-                    <tr key={leave.id} className="hover:bg-slate-50/50">
-                      <td className="p-3 font-bold text-slate-900">
-                        {leave.employee?.fullName}
-                        <div className="text-[11px] font-normal text-slate-400">
-                          {leave.employee?.jobTitle}
-                        </div>
-                      </td>
-                      <td className="p-3 font-medium">
-                        {leave.leaveType === "annual" ? "سنوية اعتيادية" : leave.leaveType === "sick" ? "مرضية" : "طارئة"}
-                      </td>
-                      <td className="p-3">{new Date(leave.startDate).toLocaleDateString("ar-EG")}</td>
-                      <td className="p-3">{new Date(leave.endDate).toLocaleDateString("ar-EG")}</td>
-                      <td className="p-3 text-slate-500">{leave.reason || "—"}</td>
-                      <td className="p-3">
-                        <Badge
-                          variant="outline"
-                          className={`text-xs ${
-                            leave.status === "approved"
-                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                              : leave.status === "rejected"
-                              ? "bg-rose-50 text-rose-700 border-rose-200"
-                              : "bg-amber-50 text-amber-700 border-amber-200"
-                          }`}
-                        >
-                          {leave.status === "approved" ? "معتمدة" : leave.status === "rejected" ? "مرفوضة" : "قيد المراجعة"}
-                        </Badge>
-                      </td>
-                      <td className="p-3">
-                        {leave.status === "pending" && (
-                          <div className="flex items-center gap-1.5">
-                            <Button
-                              size="sm"
-                              onClick={() => handleUpdateLeaveStatus(leave.id, "approved")}
-                              className="bg-emerald-600 hover:bg-emerald-700 text-white h-7 px-2 text-xs"
-                            >
-                              قبول
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => handleUpdateLeaveStatus(leave.id, "rejected")}
-                              className="text-rose-600 hover:bg-rose-50 h-7 px-2 text-xs"
-                            >
-                              رفض
-                            </Button>
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan={7} className="p-8 text-center text-slate-400">
-                      لا توجد طلبات إجازة مسجلة.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </Card>
-        </div>
-      )}
-
-      {/* Payroll Tab */}
-      {activeTab === "payroll" && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-            <div>
-              <h3 className="text-base font-bold text-slate-900">مسيرات الرواتب والمستحقات المالية</h3>
-              <p className="text-xs text-slate-500">إعداد كشوف الرواتب، البدلات، الخصميات، وصرف المستحقات</p>
-            </div>
-            <Button
-              onClick={() => setIsPayrollModalOpen(true)}
-              className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs"
-            >
-              <Plus className="ml-1 h-3.5 w-3.5" />
-              إدراج مسير راتب
-            </Button>
-          </div>
-
-          <Card className="border-slate-200 bg-white overflow-hidden shadow-sm">
-            <table className="w-full text-right text-xs">
-              <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
-                <tr>
-                  <th className="p-3">الموظف</th>
-                  <th className="p-3">الشهر / السنة</th>
-                  <th className="p-3">الراتب الأساسي</th>
-                  <th className="p-3">البدلات</th>
-                  <th className="p-3">الخصميات</th>
-                  <th className="p-3">صافي الراتب</th>
-                  <th className="p-3">حالة الصرف</th>
-                  <th className="p-3">الإجراء</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-slate-700">
-                {payrolls.length > 0 ? (
-                  payrolls.map((pay) => (
-                    <tr key={pay.id} className="hover:bg-slate-50/50">
-                      <td className="p-3 font-bold text-slate-900">
-                        {pay.employee?.fullName}
-                        <div className="text-[11px] font-normal text-slate-400">
-                          {pay.employee?.jobTitle}
-                        </div>
-                      </td>
-                      <td className="p-3 font-semibold text-slate-800">
-                        {pay.month} / {pay.year}
-                      </td>
-                      <td className="p-3 font-medium text-slate-700">${pay.basicSalary}</td>
-                      <td className="p-3 text-emerald-600">+${pay.allowances}</td>
-                      <td className="p-3 text-rose-600">-${pay.deductions}</td>
-                      <td className="p-3 font-extrabold text-blue-900">${pay.netSalary}</td>
-                      <td className="p-3">
-                        <Badge
-                          variant="outline"
-                          className={`text-xs ${
-                            pay.paymentStatus === "paid"
-                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                              : "bg-amber-50 text-amber-700 border-amber-200"
-                          }`}
-                        >
-                          {pay.paymentStatus === "paid" ? "تم الصرف" : "قيد المراجعة"}
-                        </Badge>
-                      </td>
-                      <td className="p-3">
-                        {pay.paymentStatus !== "paid" ? (
-                          <Button
-                            size="sm"
-                            onClick={() => handlePaySalary(pay.id)}
-                            className="bg-blue-600 hover:bg-blue-700 text-white font-semibold h-7 px-3 text-xs"
+                  ) : filteredEmployees.length > 0 ? (
+                    filteredEmployees.map((emp) => (
+                      <tr
+                        key={emp.id}
+                        className="hover:bg-[var(--color-bg-soft)]/50"
+                      >
+                        <td className="p-3.5 font-bold text-[var(--color-text)]">
+                          {emp.fullName}
+                          {emp.phoneNumber && (
+                            <div className="text-[11px] font-normal text-[var(--color-text-muted)]">
+                              {emp.phoneNumber}
+                            </div>
+                          )}
+                        </td>
+                        <td className="p-3.5 font-medium text-[var(--color-text)]">
+                          {emp.jobTitle}
+                        </td>
+                        <td className="p-3.5">{emp.department || "—"}</td>
+                        <td className="p-3.5">
+                          {emp.employmentType === "full_time"
+                            ? "دوام كامل"
+                            : "دوام جزئي / عقد"}
+                        </td>
+                        <td className="p-3.5 font-bold text-[var(--color-text)]">
+                          ${emp.basicSalary.toLocaleString()}
+                        </td>
+                        <td className="p-3.5 text-[var(--color-text-muted)]">
+                          {new Date(emp.hireDate).toLocaleDateString("ar-EG")}
+                        </td>
+                        <td className="p-3.5">
+                          <Badge
+                            variant="outline"
+                            className="border-emerald-500/30 bg-[var(--color-success-soft)] text-xs text-[var(--color-success)]"
                           >
-                            صرف الراتب
-                          </Button>
-                        ) : (
-                          <span className="text-[11px] text-slate-400 flex items-center gap-1">
-                            <CheckCircle className="h-3 w-3 text-emerald-600" />
-                            تم التحويل
-                          </span>
-                        )}
+                            {emp.status === "active"
+                              ? "على رأس العمل"
+                              : emp.status}
+                          </Badge>
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td
+                        colSpan={7}
+                        className="p-8 text-center text-[var(--color-text-muted)]"
+                      >
+                        لا يوجد موظفون مسجلون.
                       </td>
                     </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan={8} className="p-8 text-center text-slate-400">
-                      لا توجد مسيرات رواتب مضافة.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+                  )}
+                </tbody>
+              </table>
+            </div>
           </Card>
         </div>
       )}
 
-      {/* Modal: Create Employee */}
-      {isEmployeeModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-200 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-base font-bold text-slate-900">إضافة موظف جديد</h3>
-              <button onClick={() => setIsEmployeeModalOpen(false)} className="text-slate-400 hover:text-slate-600">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateEmployee} className="space-y-3.5">
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700">الاسم الكامل *</label>
+      {/* TAB 2: Add Employee inline */}
+      {activeTab === "add" && (
+        <Card className="mx-auto max-w-2xl shadow-[var(--shadow-sm)]">
+          <CardHeader className="p-6 sm:p-6">
+            <CardTitle className="text-lg">إضافة موظف جديد</CardTitle>
+            <p className="text-xs text-[var(--color-text-muted)]">
+              أدخل البيانات الوظيفية والمالية الأساسية للموظف لتسجيله في سجل الكوادر.
+            </p>
+          </CardHeader>
+          <CardContent className="p-6 pt-5 sm:p-6 sm:pt-5">
+            <form onSubmit={handleCreateEmployee} className="space-y-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-[var(--color-text-secondary)]">
+                  الاسم الكامل *
+                </label>
                 <Input
                   required
                   placeholder="الاسم الرباعي للموظف"
                   value={employeeForm.fullName}
-                  onChange={(e) => setEmployeeForm({ ...employeeForm, fullName: e.target.value })}
+                  onChange={(e) =>
+                    setEmployeeForm({ ...employeeForm, fullName: e.target.value })
+                  }
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700">المسمى الوظيفي *</label>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-[var(--color-text-secondary)]">
+                    المسمى الوظيفي *
+                  </label>
                   <Input
                     required
                     placeholder="مثال: منسق تدريب"
                     value={employeeForm.jobTitle}
-                    onChange={(e) => setEmployeeForm({ ...employeeForm, jobTitle: e.target.value })}
+                    onChange={(e) =>
+                      setEmployeeForm({
+                        ...employeeForm,
+                        jobTitle: e.target.value,
+                      })
+                    }
                   />
                 </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700">القسم الإداري</label>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-[var(--color-text-secondary)]">
+                    القسم الإداري
+                  </label>
                   <Input
                     value={employeeForm.department}
-                    onChange={(e) => setEmployeeForm({ ...employeeForm, department: e.target.value })}
+                    onChange={(e) =>
+                      setEmployeeForm({
+                        ...employeeForm,
+                        department: e.target.value,
+                      })
+                    }
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700">رقم الهاتف</label>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-[var(--color-text-secondary)]">
+                    رقم الهاتف
+                  </label>
                   <Input
                     value={employeeForm.phoneNumber}
-                    onChange={(e) => setEmployeeForm({ ...employeeForm, phoneNumber: e.target.value })}
+                    onChange={(e) =>
+                      setEmployeeForm({
+                        ...employeeForm,
+                        phoneNumber: e.target.value,
+                      })
+                    }
                   />
                 </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700">الراتب الأساسي ($)</label>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-[var(--color-text-secondary)]">
+                    نوع العقد
+                  </label>
+                  <select
+                    value={employeeForm.employmentType}
+                    onChange={(e) =>
+                      setEmployeeForm({
+                        ...employeeForm,
+                        employmentType: e.target.value,
+                      })
+                    }
+                    className={fieldClass}
+                  >
+                    <option value="full_time">دوام كامل</option>
+                    <option value="part_time">دوام جزئي / عقد</option>
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-[var(--color-text-secondary)]">
+                    الراتب الأساسي ($)
+                  </label>
                   <Input
                     type="number"
                     value={employeeForm.basicSalary}
-                    onChange={(e) => setEmployeeForm({ ...employeeForm, basicSalary: Number(e.target.value) })}
+                    onChange={(e) =>
+                      setEmployeeForm({
+                        ...employeeForm,
+                        basicSalary: Number(e.target.value),
+                      })
+                    }
                   />
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-                <Button type="button" variant="outline" size="sm" onClick={() => setIsEmployeeModalOpen(false)}>
-                  إلغاء
-                </Button>
-                <Button type="submit" size="sm" className="bg-blue-600 hover:bg-blue-700 text-white font-bold">
-                  حفظ الموظف
-                </Button>
+              <div className="flex items-center justify-end gap-2 border-t border-[var(--color-border)] pt-4">
+                <Link href="/institution/hr">
+                  <Button type="button" variant="outline">
+                    إلغاء
+                  </Button>
+                </Link>
+                <Button type="submit">حفظ الموظف</Button>
               </div>
             </form>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* TAB 3: Leaves */}
+      {activeTab === "leaves" && (
+        <div className="space-y-4">
+          <div className="flex flex-col gap-3 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4 shadow-[var(--shadow-sm)] sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h3 className="text-base font-bold text-[var(--color-text)]">
+                سجل طلبات الإجازات والحضور ({leaves.length})
+              </h3>
+              <p className="text-xs text-[var(--color-text-muted)]">
+                متابعة إجازات الموظفين، حالات الحضور، واعتماد الطلبات
+              </p>
+            </div>
+            <Button
+              onClick={() => setIsLeaveModalOpen(true)}
+              size="sm"
+              className="text-xs font-bold"
+            >
+              <Plus className="me-1 h-3.5 w-3.5" />
+              طلب إجازة جديد
+            </Button>
           </div>
+
+          <Card className="overflow-hidden shadow-[var(--shadow-sm)]">
+            <div className="overflow-x-auto">
+              <table className="w-full text-start text-xs">
+                <thead className="border-b border-[var(--color-border)] bg-[var(--color-bg-soft)] font-semibold text-[var(--color-text-secondary)]">
+                  <tr>
+                    <th className="p-3.5">الموظف</th>
+                    <th className="p-3.5">نوع الإجازة</th>
+                    <th className="p-3.5">من تاريخ</th>
+                    <th className="p-3.5">إلى تاريخ</th>
+                    <th className="p-3.5">السبب / التبرير</th>
+                    <th className="p-3.5">الحالة</th>
+                    <th className="p-3.5">الإجراء</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--color-border)] text-[var(--color-text-secondary)]">
+                  {leaves.length > 0 ? (
+                    leaves.map((leave) => (
+                      <tr
+                        key={leave.id}
+                        className="hover:bg-[var(--color-bg-soft)]/50"
+                      >
+                        <td className="p-3.5 font-bold text-[var(--color-text)]">
+                          {leave.employee?.fullName}
+                          <div className="text-[11px] font-normal text-[var(--color-text-muted)]">
+                            {leave.employee?.jobTitle}
+                          </div>
+                        </td>
+                        <td className="p-3.5 font-medium">
+                          {leave.leaveType === "annual"
+                            ? "سنوية اعتيادية"
+                            : leave.leaveType === "sick"
+                              ? "مرضية"
+                              : "طارئة"}
+                        </td>
+                        <td className="p-3.5">
+                          {new Date(leave.startDate).toLocaleDateString("ar-EG")}
+                        </td>
+                        <td className="p-3.5">
+                          {new Date(leave.endDate).toLocaleDateString("ar-EG")}
+                        </td>
+                        <td className="p-3.5 text-[var(--color-text-muted)]">
+                          {leave.reason || "—"}
+                        </td>
+                        <td className="p-3.5">
+                          <Badge
+                            variant="outline"
+                            className={`text-xs ${
+                              leave.status === "approved"
+                                ? "border-emerald-500/30 bg-[var(--color-success-soft)] text-[var(--color-success)]"
+                                : leave.status === "rejected"
+                                  ? "border-rose-500/30 bg-[var(--color-danger-soft)] text-[var(--color-danger)]"
+                                  : "border-amber-500/30 bg-[var(--color-warning-soft)] text-[var(--color-warning)]"
+                            }`}
+                          >
+                            {leave.status === "approved"
+                              ? "معتمدة"
+                              : leave.status === "rejected"
+                                ? "مرفوضة"
+                                : "قيد المراجعة"}
+                          </Badge>
+                        </td>
+                        <td className="p-3.5">
+                          {leave.status === "pending" && (
+                            <div className="flex items-center gap-1.5">
+                              <Button
+                                size="sm"
+                                onClick={() =>
+                                  handleUpdateLeaveStatus(leave.id, "approved")
+                                }
+                                className="h-7 bg-emerald-600 px-2.5 text-xs text-white hover:bg-emerald-700"
+                              >
+                                قبول
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                  handleUpdateLeaveStatus(leave.id, "rejected")
+                                }
+                                className="h-7 px-2.5 text-xs text-[var(--color-danger)]"
+                              >
+                                رفض
+                              </Button>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td
+                        colSpan={7}
+                        className="p-8 text-center text-[var(--color-text-muted)]"
+                      >
+                        لا توجد طلبات إجازة مسجلة.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {/* TAB 4: Payroll */}
+      {activeTab === "payroll" && (
+        <div className="space-y-4">
+          <div className="flex flex-col gap-3 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4 shadow-[var(--shadow-sm)] sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h3 className="text-base font-bold text-[var(--color-text)]">
+                مسيرات الرواتب والمستحقات المالية ({payrolls.length})
+              </h3>
+              <p className="text-xs text-[var(--color-text-muted)]">
+                إعداد كشوف الرواتب، البدلات، الخصميات، وصرف المستحقات
+              </p>
+            </div>
+            <Button
+              onClick={() => setIsPayrollModalOpen(true)}
+              size="sm"
+              className="text-xs font-bold"
+            >
+              <Plus className="me-1 h-3.5 w-3.5" />
+              إدراج مسير راتب
+            </Button>
+          </div>
+
+          <Card className="overflow-hidden shadow-[var(--shadow-sm)]">
+            <div className="overflow-x-auto">
+              <table className="w-full text-start text-xs">
+                <thead className="border-b border-[var(--color-border)] bg-[var(--color-bg-soft)] font-semibold text-[var(--color-text-secondary)]">
+                  <tr>
+                    <th className="p-3.5">الموظف</th>
+                    <th className="p-3.5">الشهر / السنة</th>
+                    <th className="p-3.5">الراتب الأساسي</th>
+                    <th className="p-3.5">البدلات</th>
+                    <th className="p-3.5">الخصميات</th>
+                    <th className="p-3.5">صافي الراتب</th>
+                    <th className="p-3.5">حالة الصرف</th>
+                    <th className="p-3.5">الإجراء</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--color-border)] text-[var(--color-text-secondary)]">
+                  {payrolls.length > 0 ? (
+                    payrolls.map((pay) => (
+                      <tr
+                        key={pay.id}
+                        className="hover:bg-[var(--color-bg-soft)]/50"
+                      >
+                        <td className="p-3.5 font-bold text-[var(--color-text)]">
+                          {pay.employee?.fullName}
+                          <div className="text-[11px] font-normal text-[var(--color-text-muted)]">
+                            {pay.employee?.jobTitle}
+                          </div>
+                        </td>
+                        <td className="p-3.5 font-semibold text-[var(--color-text)]">
+                          {pay.month} / {pay.year}
+                        </td>
+                        <td className="p-3.5 font-medium">${pay.basicSalary}</td>
+                        <td className="p-3.5 text-[var(--color-success)]">
+                          +${pay.allowances}
+                        </td>
+                        <td className="p-3.5 text-[var(--color-danger)]">
+                          -${pay.deductions}
+                        </td>
+                        <td className="p-3.5 font-extrabold text-[var(--color-primary-500)]">
+                          ${pay.netSalary}
+                        </td>
+                        <td className="p-3.5">
+                          <Badge
+                            variant="outline"
+                            className={`text-xs ${
+                              pay.paymentStatus === "paid"
+                                ? "border-emerald-500/30 bg-[var(--color-success-soft)] text-[var(--color-success)]"
+                                : "border-amber-500/30 bg-[var(--color-warning-soft)] text-[var(--color-warning)]"
+                            }`}
+                          >
+                            {pay.paymentStatus === "paid"
+                              ? "تم الصرف"
+                              : "قيد المراجعة"}
+                          </Badge>
+                        </td>
+                        <td className="p-3.5">
+                          {pay.paymentStatus !== "paid" ? (
+                            <Button
+                              size="sm"
+                              onClick={() => handlePaySalary(pay.id)}
+                              className="h-7 px-3 text-xs font-semibold"
+                            >
+                              صرف الراتب
+                            </Button>
+                          ) : (
+                            <span className="flex items-center gap-1 text-[11px] text-[var(--color-text-muted)]">
+                              <CheckCircle className="h-3 w-3 text-[var(--color-success)]" />
+                              تم التحويل
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td
+                        colSpan={8}
+                        className="p-8 text-center text-[var(--color-text-muted)]"
+                      >
+                        لا توجد مسيرات رواتب مضافة.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </Card>
         </div>
       )}
 
       {/* Modal: Create Leave */}
       {isLeaveModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-200 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-base font-bold text-slate-900">تسجيل طلب إجازة</h3>
-              <button onClick={() => setIsLeaveModalOpen(false)} className="text-slate-400 hover:text-slate-600">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md space-y-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-[var(--color-border)] pb-3">
+              <h3 className="text-base font-bold text-[var(--color-text)]">
+                تسجيل طلب إجازة
+              </h3>
+              <button
+                onClick={() => setIsLeaveModalOpen(false)}
+                className="text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+              >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
             <form onSubmit={handleCreateLeave} className="space-y-3.5">
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700">الموظف *</label>
+                <label className="text-xs font-semibold text-[var(--color-text-secondary)]">
+                  الموظف *
+                </label>
                 <select
                   required
                   value={leaveForm.employeeId}
-                  onChange={(e) => setLeaveForm({ ...leaveForm, employeeId: e.target.value })}
-                  className="w-full rounded-md border border-slate-200 p-2 text-xs text-slate-800"
+                  onChange={(e) =>
+                    setLeaveForm({ ...leaveForm, employeeId: e.target.value })
+                  }
+                  className={fieldClass}
                 >
                   <option value="">اختر الموظف...</option>
                   {employees.map((emp) => (
@@ -680,11 +789,15 @@ export function HrManager() {
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700">نوع الإجازة</label>
+                <label className="text-xs font-semibold text-[var(--color-text-secondary)]">
+                  نوع الإجازة
+                </label>
                 <select
                   value={leaveForm.leaveType}
-                  onChange={(e) => setLeaveForm({ ...leaveForm, leaveType: e.target.value })}
-                  className="w-full rounded-md border border-slate-200 p-2 text-xs text-slate-800"
+                  onChange={(e) =>
+                    setLeaveForm({ ...leaveForm, leaveType: e.target.value })
+                  }
+                  className={fieldClass}
                 >
                   <option value="annual">إجازة اعتيادية سنوية</option>
                   <option value="sick">إجازة مرضية</option>
@@ -694,39 +807,56 @@ export function HrManager() {
 
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700">من تاريخ *</label>
+                  <label className="text-xs font-semibold text-[var(--color-text-secondary)]">
+                    من تاريخ *
+                  </label>
                   <Input
                     type="date"
                     required
                     value={leaveForm.startDate}
-                    onChange={(e) => setLeaveForm({ ...leaveForm, startDate: e.target.value })}
+                    onChange={(e) =>
+                      setLeaveForm({ ...leaveForm, startDate: e.target.value })
+                    }
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700">إلى تاريخ *</label>
+                  <label className="text-xs font-semibold text-[var(--color-text-secondary)]">
+                    إلى تاريخ *
+                  </label>
                   <Input
                     type="date"
                     required
                     value={leaveForm.endDate}
-                    onChange={(e) => setLeaveForm({ ...leaveForm, endDate: e.target.value })}
+                    onChange={(e) =>
+                      setLeaveForm({ ...leaveForm, endDate: e.target.value })
+                    }
                   />
                 </div>
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700">سبب الإجازة</label>
+                <label className="text-xs font-semibold text-[var(--color-text-secondary)]">
+                  سبب الإجازة
+                </label>
                 <Input
                   value={leaveForm.reason}
-                  onChange={(e) => setLeaveForm({ ...leaveForm, reason: e.target.value })}
+                  onChange={(e) =>
+                    setLeaveForm({ ...leaveForm, reason: e.target.value })
+                  }
                   placeholder="سبب أو مبرر الإجازة..."
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-                <Button type="button" variant="outline" size="sm" onClick={() => setIsLeaveModalOpen(false)}>
+              <div className="flex items-center justify-end gap-2 border-t border-[var(--color-border)] pt-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsLeaveModalOpen(false)}
+                >
                   إلغاء
                 </Button>
-                <Button type="submit" size="sm" className="bg-blue-600 hover:bg-blue-700 text-white font-bold">
+                <Button type="submit" size="sm">
                   إرسال الطلب
                 </Button>
               </div>
@@ -737,18 +867,25 @@ export function HrManager() {
 
       {/* Modal: Create Payroll */}
       {isPayrollModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-200 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-base font-bold text-slate-900">إدراج مسير راتب</h3>
-              <button onClick={() => setIsPayrollModalOpen(false)} className="text-slate-400 hover:text-slate-600">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md space-y-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-[var(--color-border)] pb-3">
+              <h3 className="text-base font-bold text-[var(--color-text)]">
+                إدراج مسير راتب
+              </h3>
+              <button
+                onClick={() => setIsPayrollModalOpen(false)}
+                className="text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+              >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
             <form onSubmit={handleCreatePayroll} className="space-y-3.5">
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700">الموظف *</label>
+                <label className="text-xs font-semibold text-[var(--color-text-secondary)]">
+                  الموظف *
+                </label>
                 <select
                   required
                   value={payrollForm.employeeId}
@@ -758,10 +895,12 @@ export function HrManager() {
                     setPayrollForm({
                       ...payrollForm,
                       employeeId: empId,
-                      basicSalary: emp ? emp.basicSalary : payrollForm.basicSalary,
+                      basicSalary: emp
+                        ? emp.basicSalary
+                        : payrollForm.basicSalary,
                     });
                   }}
-                  className="w-full rounded-md border border-slate-200 p-2 text-xs text-slate-800"
+                  className={fieldClass}
                 >
                   <option value="">اختر الموظف...</option>
                   {employees.map((emp) => (
@@ -774,57 +913,97 @@ export function HrManager() {
 
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700">الشهر *</label>
+                  <label className="text-xs font-semibold text-[var(--color-text-secondary)]">
+                    الشهر *
+                  </label>
                   <Input
                     type="number"
                     min={1}
                     max={12}
                     value={payrollForm.month}
-                    onChange={(e) => setPayrollForm({ ...payrollForm, month: Number(e.target.value) })}
+                    onChange={(e) =>
+                      setPayrollForm({
+                        ...payrollForm,
+                        month: Number(e.target.value),
+                      })
+                    }
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700">السنة *</label>
+                  <label className="text-xs font-semibold text-[var(--color-text-secondary)]">
+                    السنة *
+                  </label>
                   <Input
                     type="number"
                     value={payrollForm.year}
-                    onChange={(e) => setPayrollForm({ ...payrollForm, year: Number(e.target.value) })}
+                    onChange={(e) =>
+                      setPayrollForm({
+                        ...payrollForm,
+                        year: Number(e.target.value),
+                      })
+                    }
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-3 gap-2">
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700">الأساسي ($)</label>
+                  <label className="text-xs font-semibold text-[var(--color-text-secondary)]">
+                    الأساسي ($)
+                  </label>
                   <Input
                     type="number"
                     value={payrollForm.basicSalary}
-                    onChange={(e) => setPayrollForm({ ...payrollForm, basicSalary: Number(e.target.value) })}
+                    onChange={(e) =>
+                      setPayrollForm({
+                        ...payrollForm,
+                        basicSalary: Number(e.target.value),
+                      })
+                    }
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700">البدلات (+)</label>
+                  <label className="text-xs font-semibold text-[var(--color-text-secondary)]">
+                    البدلات (+)
+                  </label>
                   <Input
                     type="number"
                     value={payrollForm.allowances}
-                    onChange={(e) => setPayrollForm({ ...payrollForm, allowances: Number(e.target.value) })}
+                    onChange={(e) =>
+                      setPayrollForm({
+                        ...payrollForm,
+                        allowances: Number(e.target.value),
+                      })
+                    }
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700">الخصميات (-)</label>
+                  <label className="text-xs font-semibold text-[var(--color-text-secondary)]">
+                    الخصميات (-)
+                  </label>
                   <Input
                     type="number"
                     value={payrollForm.deductions}
-                    onChange={(e) => setPayrollForm({ ...payrollForm, deductions: Number(e.target.value) })}
+                    onChange={(e) =>
+                      setPayrollForm({
+                        ...payrollForm,
+                        deductions: Number(e.target.value),
+                      })
+                    }
                   />
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-                <Button type="button" variant="outline" size="sm" onClick={() => setIsPayrollModalOpen(false)}>
+              <div className="flex items-center justify-end gap-2 border-t border-[var(--color-border)] pt-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsPayrollModalOpen(false)}
+                >
                   إلغاء
                 </Button>
-                <Button type="submit" size="sm" className="bg-blue-600 hover:bg-blue-700 text-white font-bold">
+                <Button type="submit" size="sm">
                   حفظ المسير
                 </Button>
               </div>
@@ -833,5 +1012,19 @@ export function HrManager() {
         </div>
       )}
     </div>
+  );
+}
+
+export function HrManager() {
+  return (
+    <Suspense
+      fallback={
+        <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-12 text-center text-sm text-[var(--color-text-muted)]">
+          جاري تحميل الموارد البشرية...
+        </div>
+      }
+    >
+      <HrManagerInner />
+    </Suspense>
   );
 }

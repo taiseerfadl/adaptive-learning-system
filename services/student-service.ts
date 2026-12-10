@@ -448,3 +448,406 @@ export async function getStudentDashboardData(
     studyPlan,
   };
 }
+
+export async function getStudentCourseCurriculum(
+  studentId: number,
+  courseId: number,
+) {
+  const course = await prisma.course.findUnique({
+    where: { id: courseId },
+    include: {
+      instructor: {
+        include: { user: { select: { name: true, email: true } } },
+      },
+      levels: {
+        orderBy: { levelNumber: "asc" },
+        include: {
+          lessons: {
+            orderBy: { orderIndex: "asc" },
+            include: {
+              materials: { orderBy: { orderIndex: "asc" } },
+              concepts: true,
+              assessments: {
+                select: {
+                  id: true,
+                  title: true,
+                  type: true,
+                  passingScore: true,
+                  timeLimitMinutes: true,
+                  maxAttempts: true,
+                  _count: { select: { questions: true } },
+                },
+              },
+            },
+          },
+          assessments: {
+            select: {
+              id: true,
+              title: true,
+              type: true,
+              passingScore: true,
+              timeLimitMinutes: true,
+            },
+          },
+        },
+      },
+      assessments: {
+        where: { type: "PLACEMENT" },
+        select: { id: true, title: true, type: true, timeLimitMinutes: true },
+      },
+    },
+  });
+
+  if (!course) return null;
+
+  const [
+    enrollment,
+    courseProgress,
+    lessonProgresses,
+    masteries,
+    adaptiveEvents,
+    cluster,
+  ] = await Promise.all([
+    prisma.courseEnrollment.findFirst({
+      where: { studentId, courseId },
+    }),
+    prisma.studentCourseProgress.findUnique({
+      where: { studentId_courseId: { studentId, courseId } },
+    }),
+    prisma.lessonProgress.findMany({
+      where: { studentId, courseId },
+    }),
+    prisma.studentConceptMastery.findMany({
+      where: { studentId, concept: { courseId } },
+      include: { concept: true },
+    }),
+    prisma.adaptiveLearningEvent.findMany({
+      where: { studentId, courseId },
+      orderBy: { createdAt: "desc" },
+      take: 20,
+    }),
+    prisma.studentClusterAssignment.findUnique({
+      where: { studentId_courseId: { studentId, courseId } },
+    }),
+  ]);
+
+  const lessonProgressMap = new Map(
+    lessonProgresses.map((lp) => [lp.lessonId, lp]),
+  );
+  const masteryMap = new Map(masteries.map((m) => [m.conceptId, m]));
+
+  const latestEventByLesson = new Map<number, (typeof adaptiveEvents)[number]>();
+  for (const ev of adaptiveEvents) {
+    if (ev.lessonId && !latestEventByLesson.has(ev.lessonId)) {
+      latestEventByLesson.set(ev.lessonId, ev);
+    }
+  }
+
+  return {
+    course: {
+      id: course.id,
+      title: course.title,
+      code: course.code,
+      description: course.description,
+      category: course.category,
+      level: course.level,
+      priceType: course.priceType,
+      price: Number(course.price),
+      completionRequirement: course.completionRequirement,
+      passingPercentage: course.passingPercentage,
+      instructorName: course.instructor?.user?.name || "مدرب معتمد",
+    },
+    enrollment,
+    courseProgress,
+    cluster,
+    placementAssessments: course.assessments,
+    levels: course.levels.map((lvl) => ({
+      ...lvl,
+      lessons: lvl.lessons.map((lesson) => {
+        const lp = lessonProgressMap.get(lesson.id);
+        const ev = latestEventByLesson.get(lesson.id);
+        let adaptiveContent = null;
+        if (ev?.geminiContentJson) {
+          try {
+            adaptiveContent = JSON.parse(ev.geminiContentJson);
+          } catch {
+            adaptiveContent = null;
+          }
+        }
+        return {
+          ...lesson,
+          progress: lp ?? null,
+          concepts: lesson.concepts.map((c) => ({
+            ...c,
+            masteryProbability: masteryMap.get(c.id)?.pKnown ?? 0.15,
+          })),
+          latestAdaptiveEvent: ev
+            ? {
+                id: ev.id,
+                ruleAction: ev.ruleAction,
+                ruleReason: ev.ruleReason,
+                geminiStatus: ev.geminiStatus,
+                remedialCompleted: ev.remedialCompleted,
+                remedialScore: ev.remedialScore,
+                adaptiveContent,
+                createdAt: ev.createdAt,
+              }
+            : null,
+        };
+      }),
+    })),
+  };
+}
+
+export async function getStudentAssessmentDetails(
+  studentId: number,
+  assessmentId: number,
+) {
+  const assessment = await prisma.assessment.findUnique({
+    where: { id: assessmentId },
+    include: {
+      course: { select: { id: true, title: true } },
+      level: { select: { id: true, title: true, levelNumber: true } },
+      lesson: { select: { id: true, title: true } },
+      questions: {
+        orderBy: { orderIndex: "asc" },
+        include: {
+          concept: { select: { id: true, name: true } },
+          options: {
+            orderBy: { orderIndex: "asc" },
+            select: { id: true, optionText: true, orderIndex: true },
+          },
+        },
+      },
+    },
+  });
+
+  if (!assessment) return null;
+
+  const previousAttempts = await prisma.assessmentAttempt.findMany({
+    where: { studentId, assessmentId },
+    orderBy: { attemptNumber: "desc" },
+  });
+
+  return {
+    assessment,
+    attemptsUsed: previousAttempts.length,
+    remainingAttempts: Math.max(
+      0,
+      assessment.maxAttempts - previousAttempts.length,
+    ),
+    previousAttempts,
+  };
+}
+
+export async function submitStudentAssessmentAttempt(params: {
+  studentId: number;
+  assessmentId: number;
+  timeSpentSeconds?: number;
+  answers: Array<{
+    questionId: number;
+    selectedOptionId?: number | null;
+    textAnswer?: string | null;
+    responseTimeSeconds?: number;
+  }>;
+}) {
+  const { updateStudentConceptMasteries, checkLevelCompletionAdaptive } =
+    await import("@/services/adaptive-service");
+  const { determinePlacementLevel } = await import(
+    "@/lib/algorithms/adaptive-rules"
+  );
+
+  const assessment = await prisma.assessment.findUnique({
+    where: { id: params.assessmentId },
+    include: {
+      questions: {
+        include: { options: true },
+      },
+    },
+  });
+
+  if (!assessment) throw new Error("ASSESSMENT_NOT_FOUND");
+
+  const existingAttemptsCount = await prisma.assessmentAttempt.count({
+    where: { studentId: params.studentId, assessmentId: assessment.id },
+  });
+
+  if (existingAttemptsCount >= assessment.maxAttempts) {
+    throw new Error("MAX_ATTEMPTS_REACHED");
+  }
+
+  let totalPoints = 0;
+  let earnedPoints = 0;
+  const observations: Array<{ conceptId: number; isCorrect: boolean }> = [];
+  const responseRecords: Array<{
+    questionId: number;
+    selectedOptionId: number | null;
+    textAnswer: string | null;
+    isCorrect: boolean;
+    pointsEarned: number;
+    responseTimeSeconds: number;
+  }> = [];
+
+  for (const q of assessment.questions) {
+    totalPoints += q.points;
+    const ans = params.answers.find((a) => a.questionId === q.id);
+    let isCorrect = false;
+
+    if (q.questionType === "SHORT_ANSWER") {
+      const expected = (q.expectedAnswer || "").trim().toLowerCase();
+      const given = (ans?.textAnswer || "").trim().toLowerCase();
+      isCorrect = Boolean(expected && given && expected === given);
+    } else {
+      const selectedOpt = q.options.find((o) => o.id === ans?.selectedOptionId);
+      isCorrect = Boolean(selectedOpt?.isCorrect);
+    }
+
+    const pts = isCorrect ? q.points : 0;
+    earnedPoints += pts;
+
+    if (q.conceptId) {
+      observations.push({ conceptId: q.conceptId, isCorrect });
+    }
+
+    responseRecords.push({
+      questionId: q.id,
+      selectedOptionId: ans?.selectedOptionId ?? null,
+      textAnswer: ans?.textAnswer ?? null,
+      isCorrect,
+      pointsEarned: pts,
+      responseTimeSeconds: ans?.responseTimeSeconds ?? 0,
+    });
+  }
+
+  const scoreRatio = totalPoints > 0 ? earnedPoints / totalPoints : 0;
+  const passed = scoreRatio >= assessment.passingScore;
+
+  // Save attempt & responses atomically
+  const attempt = await prisma.$transaction(async (tx) => {
+    const createdAttempt = await tx.assessmentAttempt.create({
+      data: {
+        assessmentId: assessment.id,
+        studentId: params.studentId,
+        attemptNumber: existingAttemptsCount + 1,
+        score: Number(scoreRatio.toFixed(4)),
+        passed,
+        status: "completed",
+        timeSpentSeconds: params.timeSpentSeconds ?? 0,
+        completedAt: new Date(),
+      },
+    });
+
+    if (responseRecords.length > 0) {
+      await tx.questionResponse.createMany({
+        data: responseRecords.map((r) => ({
+          attemptId: createdAttempt.id,
+          ...r,
+        })),
+      });
+    }
+
+    if (assessment.lessonId) {
+      await tx.lessonProgress.upsert({
+        where: {
+          studentId_lessonId: {
+            studentId: params.studentId,
+            lessonId: assessment.lessonId,
+          },
+        },
+        update: {
+          lastScore: Number(scoreRatio.toFixed(4)),
+          attemptsCount: { increment: 1 },
+          status: passed ? "COMPLETED" : "IN_PROGRESS",
+        },
+        create: {
+          studentId: params.studentId,
+          courseId: assessment.courseId,
+          lessonId: assessment.lessonId,
+          status: passed ? "COMPLETED" : "IN_PROGRESS",
+          lastScore: Number(scoreRatio.toFixed(4)),
+          attemptsCount: 1,
+          isMastered: false,
+        },
+      });
+    }
+
+    return createdAttempt;
+  });
+
+  // Update BKT masteries outside tx (sequential per concept)
+  const bktUpdates =
+    observations.length > 0
+      ? await updateStudentConceptMasteries(params.studentId, observations)
+      : [];
+
+  // Handle PLACEMENT or LEVEL_FINAL adaptive rules
+  let placementDecision = null;
+  let levelDecision = null;
+
+  if (assessment.type === "PLACEMENT") {
+    const levels = await prisma.courseLevel.findMany({
+      where: { courseId: assessment.courseId },
+      include: { concepts: { select: { id: true } } },
+      orderBy: { levelNumber: "asc" },
+    });
+    const masteries = await prisma.studentConceptMastery.findMany({
+      where: {
+        studentId: params.studentId,
+        concept: { courseId: assessment.courseId },
+      },
+    });
+    const mMap = new Map<number | string, number>(
+      masteries.map((m) => [m.conceptId, m.pKnown]),
+    );
+
+    if (levels.length > 0) {
+      placementDecision = determinePlacementLevel(
+        levels.map((l) => ({
+          levelNumber: l.levelNumber,
+          levelId: l.id,
+          conceptIds: l.concepts.map((c) => c.id),
+        })),
+        mMap,
+      );
+
+      await prisma.studentCourseProgress.upsert({
+        where: {
+          studentId_courseId: {
+            studentId: params.studentId,
+            courseId: assessment.courseId,
+          },
+        },
+        update: {
+          placementCompleted: true,
+          placementScore: scoreRatio,
+          currentLevelNumber: placementDecision.recommendedLevelNumber,
+        },
+        create: {
+          studentId: params.studentId,
+          courseId: assessment.courseId,
+          placementCompleted: true,
+          placementScore: scoreRatio,
+          currentLevelNumber: placementDecision.recommendedLevelNumber,
+        },
+      });
+    }
+  } else if (assessment.type === "LEVEL_FINAL" && assessment.levelId) {
+    levelDecision = await checkLevelCompletionAdaptive(
+      params.studentId,
+      assessment.levelId,
+      scoreRatio,
+    );
+  }
+
+  return {
+    attempt,
+    scorePercentage: Math.round(scoreRatio * 100),
+    passed,
+    earnedPoints,
+    totalPoints,
+    bktUpdates,
+    placementDecision,
+    levelDecision,
+    responses: responseRecords,
+  };
+}

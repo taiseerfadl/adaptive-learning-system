@@ -1,11 +1,14 @@
-import { InstructorAssign as Component } from "@/components/institution/instructor-assign";
+import { InstructorAssign as Component, InstitutionSectionNav } from "@/components/institution";
 
 export default function Page() {
   return (
-    <Component
-      loading={false}
-      title="تعيين مدرب"
-      description="واجهة تعيين مدرب ضمن مساحة المؤسسة. المكوّن الحالي محفوظ؛ استكمال عرض السجلات والإجراءات يتطلب توصيل بيانات هذه الصفحة بالمصدر المعتمد."
-    />
+    <div className="space-y-6 font-sans">
+      <InstitutionSectionNav section="instructors" />
+      <Component
+        loading={false}
+        title="تعيين مدرب"
+        description="واجهة تعيين مدرب ضمن مساحة المؤسسة. المكوّن الحالي محفوظ؛ استكمال عرض السجلات والإجراءات يتطلب توصيل بيانات هذه الصفحة بالمصدر المعتمد."
+      />
+    </div>
   );
 }

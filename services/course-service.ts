@@ -3,6 +3,10 @@ import type { CreateCourseDTO, CourseStatus } from "@/types/course";
 
 export async function listCourses(filters?: {
   institutionId?: number;
+  instructorId?: number;
+  category?: string;
+  level?: string;
+  priceType?: string;
   status?: string;
   search?: string;
 }) {
@@ -10,6 +14,18 @@ export async function listCourses(filters?: {
 
   if (filters?.institutionId) {
     where.institutionId = filters.institutionId;
+  }
+  if (filters?.instructorId) {
+    where.instructorId = filters.instructorId;
+  }
+  if (filters?.category && filters.category !== "all") {
+    where.category = filters.category;
+  }
+  if (filters?.level && filters.level !== "all") {
+    where.level = filters.level;
+  }
+  if (filters?.priceType && filters.priceType !== "all") {
+    where.priceType = filters.priceType;
   }
   if (filters?.status && filters.status !== "all") {
     where.status = filters.status;
@@ -126,10 +142,14 @@ export async function createCourse(
       description: data.description,
       durationHours: data.durationHours ?? 0,
       durationWeeks: data.durationWeeks ?? 0,
-      price: data.price ?? 0,
+      price: data.priceType === "free" ? 0 : (data.price ?? 0),
       priceType: data.priceType || "paid",
       status: data.status || "published",
       level: data.level || "all_levels",
+      category: data.category || null,
+      completionRequirement:
+        data.completionRequirement || "all_lessons_and_assessments",
+      passingPercentage: data.passingPercentage ?? 70,
       institutionId: institutionId || null,
       instructorId: data.instructorId || null,
     },
@@ -149,6 +169,13 @@ export async function updateCourse(id: number, data: Partial<CreateCourseDTO>) {
       ...(data.priceType !== undefined && { priceType: data.priceType }),
       ...(data.status !== undefined && { status: data.status }),
       ...(data.level !== undefined && { level: data.level }),
+      ...(data.category !== undefined && { category: data.category }),
+      ...(data.completionRequirement !== undefined && {
+        completionRequirement: data.completionRequirement,
+      }),
+      ...(data.passingPercentage !== undefined && {
+        passingPercentage: data.passingPercentage,
+      }),
       ...(data.instructorId !== undefined && { instructorId: data.instructorId }),
     },
   });
@@ -278,4 +305,96 @@ export async function submitRegistrationRequest(data: {
   });
 
   return request;
+}
+
+export async function enrollStudentInCourse(params: {
+  studentId: number;
+  courseId: number;
+  batchId?: number | null;
+}) {
+  const course = await prisma.course.findUnique({
+    where: { id: params.courseId },
+    include: {
+      levels: {
+        orderBy: { levelNumber: "asc" },
+        take: 1,
+        include: {
+          lessons: { orderBy: { orderIndex: "asc" }, take: 1 },
+        },
+      },
+    },
+  });
+
+  if (!course) throw new Error("COURSE_NOT_FOUND");
+  if (course.status !== "published") throw new Error("COURSE_NOT_PUBLISHED");
+
+  const existing = await prisma.courseEnrollment.findFirst({
+    where: {
+      studentId: params.studentId,
+      courseId: params.courseId,
+    },
+  });
+  if (existing) return existing;
+
+  const isFree = course.priceType === "free" || Number(course.price) <= 0;
+
+  return prisma.$transaction(async (tx) => {
+    const enrollment = await tx.courseEnrollment.create({
+      data: {
+        studentId: params.studentId,
+        courseId: params.courseId,
+        institutionId: course.institutionId,
+        batchId: params.batchId ?? null,
+        status: "active",
+        paymentStatus: isFree ? "paid" : "pending",
+      },
+    });
+
+    await tx.studentCourseProgress.upsert({
+      where: {
+        studentId_courseId: {
+          studentId: params.studentId,
+          courseId: params.courseId,
+        },
+      },
+      update: {},
+      create: {
+        studentId: params.studentId,
+        courseId: params.courseId,
+        currentLevelNumber: course.levels[0]?.levelNumber ?? 1,
+        lastLessonId: course.levels[0]?.lessons[0]?.id ?? null,
+        unlockedLevelsJson: JSON.stringify([course.levels[0]?.levelNumber ?? 1]),
+      },
+    });
+
+    return enrollment;
+  });
+}
+
+export async function verifyStudentCourseAccess(
+  studentId: number,
+  courseId: number,
+) {
+  const course = await prisma.course.findUnique({
+    where: { id: courseId },
+    select: { id: true, priceType: true, price: true, status: true },
+  });
+  if (!course) return { allowed: false, reason: "COURSE_NOT_FOUND" };
+
+  const enrollment = await prisma.courseEnrollment.findFirst({
+    where: { studentId, courseId, status: { in: ["active", "completed"] } },
+  });
+  if (!enrollment) return { allowed: false, reason: "NOT_ENROLLED" };
+
+  const isPaidCourse =
+    course.priceType === "paid" && Number(course.price) > 0;
+  if (
+    isPaidCourse &&
+    enrollment.paymentStatus !== "paid" &&
+    enrollment.paymentStatus !== "waived"
+  ) {
+    return { allowed: false, reason: "PAYMENT_REQUIRED", enrollment };
+  }
+
+  return { allowed: true, enrollment };
 }

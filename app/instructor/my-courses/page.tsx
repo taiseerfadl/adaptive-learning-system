@@ -1,11 +1,20 @@
-import { CourseList as Component } from "@/components/student/course-list";
+import { InstructorCourseWorkspace } from "@/components/instructor/instructor-course-workspace";
+import { Breadcrumbs, PageHeader } from "@/components/layout";
 
-export default function Page() {
+export default function InstructorMyCoursesPage() {
   return (
-    <Component
-      loading={false}
-      title="دوراتي"
-      description="واجهة دوراتي ضمن مساحة المدرب. المكوّن الحالي محفوظ؛ استكمال عرض السجلات والإجراءات يتطلب توصيل بيانات هذه الصفحة بالمصدر المعتمد."
-    />
+    <div className="space-y-6 font-sans">
+      <Breadcrumbs
+        items={[
+          { label: "المدرب", href: "/instructor" },
+          { label: "دوراتي" },
+        ]}
+      />
+      <PageHeader
+        title="إدارة الدورات والمتدربين"
+        description="أنشئ الدورات، تابع تقدم الطلاب وإتقان المهارات (BKT)، وشغّل تحليل الأنماط (K-Means)."
+      />
+      <InstructorCourseWorkspace />
+    </div>
   );
 }

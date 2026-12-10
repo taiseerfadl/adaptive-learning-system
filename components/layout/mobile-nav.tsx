@@ -13,8 +13,7 @@ import {
   ScrollArea,
   Separator,
 } from "@/components/ui";
-import { SidebarItem } from "./sidebar-item";
-import { getNavSections } from "./sidebar";
+import { SidebarNavGroups, getNavSections } from "./sidebar";
 import type { AccountType } from "@/types";
 import { useLanguage } from "@/context/language-context";
 import { LanguageSwitcher } from "./language-switcher";
@@ -77,24 +76,10 @@ function MobileNav({ accountType }: MobileNavProps) {
         <Separator className="mt-4" />
 
         <ScrollArea dir={dir} className="flex-1 px-3 py-4">
-          <nav className="flex flex-col gap-5">
-            {sections.map((section, index) => (
-              <div key={section.title ?? index} className="flex flex-col gap-1">
-                {section.title && (
-                  <h3 className="px-3 pb-1 text-xs font-semibold text-[var(--color-text-muted)] text-start">
-                    {section.title}
-                  </h3>
-                )}
-                {section.items.map((item) => (
-                  <SidebarItem
-                    key={item.href}
-                    item={item}
-                    onNavigate={() => setOpen(false)}
-                  />
-                ))}
-              </div>
-            ))}
-          </nav>
+          <SidebarNavGroups
+            sections={sections}
+            onNavigate={() => setOpen(false)}
+          />
         </ScrollArea>
       </SheetContent>
     </Sheet>

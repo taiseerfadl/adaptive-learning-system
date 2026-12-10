@@ -63,6 +63,11 @@ model User {
   liveSessionJoinRequests LiveSessionJoinRequest[]
   liveSessionAllowed      LiveSessionAllowedStudent[]
   liveSessionQuestions    LiveSessionQuestion[]
+  notifications           Notification[]
+  createdCampaigns        NotificationCampaign[]      @relation("CampaignCreator")
+  deviceTokens            UserDeviceToken[]
+  securityActivityLogs    SecurityActivityLog[]       @relation("ActivityActor")
+  courseReports           CourseReport[]              @relation("CourseReporter")
 
   @@map("users")
 }
@@ -87,6 +92,9 @@ model Student {
   assessmentAttempts AssessmentAttempt[]
   clusterAssignments StudentClusterAssignment[]
   tutorChats        TutorChatMessage[]
+  lessonProgresses  LessonProgress[]
+  adaptiveEvents    AdaptiveLearningEvent[]
+  certificates      Certificate[]
 
   @@unique([institutionId, academicId])
   @@index([institutionId])
@@ -99,6 +107,10 @@ model Instructor {
   instructorType InstructorType? @default(INDEPENDENT) @map("instructor_type")
   academicId     String?         @map("academic_id") @db.VarChar(50)
   institutionId  Int?            @map("institution_id")
+  approvalStatus String          @default("approved") @map("approval_status") @db.VarChar(30)
+  approvalNotes  String?         @map("approval_notes") @db.Text
+  reviewedById   Int?            @map("reviewed_by_id")
+  reviewedAt     DateTime?       @map("reviewed_at")
 
   user             User                @relation(fields: [userId], references: [id], onDelete: Cascade)
   institution      Institution?        @relation(fields: [institutionId], references: [userId], onDelete: SetNull)
@@ -113,14 +125,20 @@ model Instructor {
 }
 
 model Institution {
-  userId               Int     @id @map("user_id")
-  commercialRegistryNo String? @unique @map("commercial_registry_no") @db.VarChar(50)
-  contactPersonName    String  @map("contact_person_name") @db.VarChar(100)
-  subscriptionPlan     String? @default("monthly") @map("subscription_plan") @db.VarChar(50)
-  phone                String? @db.VarChar(30)
-  address              String? @db.VarChar(255)
-  website              String? @db.VarChar(255)
-  description          String? @db.Text
+  userId                Int       @id @map("user_id")
+  commercialRegistryNo  String?   @unique @map("commercial_registry_no") @db.VarChar(50)
+  contactPersonName     String    @map("contact_person_name") @db.VarChar(100)
+  subscriptionPlan      String?   @default("monthly") @map("subscription_plan") @db.VarChar(50)
+  subscriptionStatus    String    @default("active") @map("subscription_status") @db.VarChar(30)
+  subscriptionExpiresAt DateTime? @map("subscription_expires_at")
+  approvalStatus        String    @default("approved") @map("approval_status") @db.VarChar(30)
+  rejectionReason       String?   @map("rejection_reason") @db.Text
+  reviewedById          Int?      @map("reviewed_by_id")
+  reviewedAt            DateTime? @map("reviewed_at")
+  phone                 String?   @db.VarChar(30)
+  address               String?   @db.VarChar(255)
+  website               String?   @db.VarChar(255)
+  description           String?   @db.Text
 
   user                  User                        @relation(fields: [userId], references: [id], onDelete: Cascade)
   students              Student[]
@@ -140,6 +158,7 @@ model Institution {
   trainerEvaluations    TrainerEvaluation[]
   studentAttendances    StudentAttendance[]
   courseEnrollments     CourseEnrollment[]
+  certificates          Certificate[]
 
   @@map("institutions")
 }
@@ -224,12 +243,18 @@ model Course {
   description    String?   @db.Text
   durationHours  Int?      @default(0) @map("duration_hours")
   durationWeeks  Int?      @default(0) @map("duration_weeks")
-  price          Decimal   @default(0.00) @db.Decimal(10, 2)
-  priceType      String    @default("paid") @map("price_type") @db.VarChar(20)
-  status         String    @default("published") @db.VarChar(30)
-  level          String?   @default("all_levels") @db.VarChar(50)
-  createdAt      DateTime  @default(now()) @map("created_at")
-  updatedAt      DateTime  @updatedAt @map("updated_at")
+  price                 Decimal   @default(0.00) @db.Decimal(10, 2)
+  priceType             String    @default("paid") @map("price_type") @db.VarChar(20)
+  status                String    @default("published") @db.VarChar(30)
+  level                 String?   @default("all_levels") @db.VarChar(50)
+  category              String?   @db.VarChar(100)
+  completionRequirement String    @default("all_lessons_and_assessments") @map("completion_requirement") @db.VarChar(50)
+  passingPercentage     Float     @default(70) @map("passing_percentage")
+  moderationReason      String?   @map("moderation_reason") @db.Text
+  moderatedById         Int?      @map("moderated_by_id")
+  moderatedAt           DateTime? @map("moderated_at")
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
 
   institution      Institution?                @relation(fields: [institutionId], references: [userId], onDelete: Cascade)
   instructor       Instructor?                 @relation(fields: [instructorId], references: [userId], onDelete: SetNull)
@@ -245,6 +270,10 @@ model Course {
   conversations    Conversation[]
   liveSessions     LiveSession[]
   tutorChats       TutorChatMessage[]
+  lessonProgresses LessonProgress[]
+  adaptiveEvents   AdaptiveLearningEvent[]
+  certificates     Certificate[]
+  reports          CourseReport[]
 
   @@index([institutionId])
   @@index([instructorId])
@@ -644,16 +673,38 @@ model Lesson {
   levelId         Int          @map("level_id")
   title           String       @db.VarChar(200)
   description     String?      @db.Text
-  youtubeUrl      String       @map("youtube_url") @db.VarChar(255)
+  objectives      String?      @db.Text
+  content         String?      @db.LongText
+  youtubeUrl      String?      @map("youtube_url") @db.VarChar(255)
   durationMinutes Int?         @default(0) @map("duration_minutes")
   orderIndex      Int          @default(1) @map("order_index")
   createdAt       DateTime     @default(now()) @map("created_at")
 
-  level    CourseLevel @relation(fields: [levelId], references: [id], onDelete: Cascade)
-  concepts Concept[]
+  level            CourseLevel             @relation(fields: [levelId], references: [id], onDelete: Cascade)
+  concepts         Concept[]
+  materials        LearningMaterial[]
+  assessments      Assessment[]
+  lessonProgresses LessonProgress[]
+  adaptiveEvents   AdaptiveLearningEvent[]
 
   @@index([levelId])
   @@map("lessons")
+}
+
+model LearningMaterial {
+  id         Int      @id @default(autoincrement()) @map("material_id")
+  lessonId   Int      @map("lesson_id")
+  title      String   @db.VarChar(200)
+  type       String   @default("TEXT") @db.VarChar(30) // VIDEO, TEXT, PDF, FILE, LINK
+  url        String?  @db.VarChar(500)
+  content    String?  @db.LongText
+  orderIndex Int      @default(1) @map("order_index")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@index([lessonId])
+  @@map("learning_materials")
 }
 
 model Concept {
@@ -670,8 +721,9 @@ model Concept {
   level      CourseLevel?            @relation(fields: [levelId], references: [id], onDelete: SetNull)
   lesson     Lesson?                 @relation(fields: [lessonId], references: [id], onDelete: SetNull)
   questions  Question[]
-  masteries  StudentConceptMastery[]
-  tutorChats TutorChatMessage[]
+  masteries      StudentConceptMastery[]
+  tutorChats     TutorChatMessage[]
+  adaptiveEvents AdaptiveLearningEvent[]
 
   @@index([courseId])
   @@index([levelId])
@@ -683,34 +735,41 @@ model Assessment {
   id               Int                 @id @default(autoincrement()) @map("assessment_id")
   courseId         Int                 @map("course_id")
   levelId          Int?                @map("level_id")
-  type             String              @db.VarChar(30) // PLACEMENT, LEVEL_FINAL, PRACTICE
+  lessonId         Int?                @map("lesson_id")
+  type             String              @db.VarChar(30) // PLACEMENT, LESSON_QUIZ, LEVEL_FINAL, PRACTICE, REMEDIAL
   title            String              @db.VarChar(200)
   description      String?             @db.Text
   passingScore     Float               @default(0.70) @map("passing_score")
   timeLimitMinutes Int?                @default(30) @map("time_limit_minutes")
+  maxAttempts      Int                 @default(3) @map("max_attempts")
   createdAt        DateTime            @default(now()) @map("created_at")
 
-  course   Course              @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  level    CourseLevel?        @relation(fields: [levelId], references: [id], onDelete: SetNull)
+  course    Course              @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  level     CourseLevel?        @relation(fields: [levelId], references: [id], onDelete: SetNull)
+  lesson    Lesson?             @relation(fields: [lessonId], references: [id], onDelete: SetNull)
   questions Question[]
-  attempts AssessmentAttempt[]
+  attempts  AssessmentAttempt[]
 
   @@index([courseId])
   @@index([levelId])
+  @@index([lessonId])
   @@index([type])
   @@map("assessments")
 }
 
 model Question {
-  id           Int                @id @default(autoincrement()) @map("question_id")
-  assessmentId Int                @map("assessment_id")
-  conceptId    Int?               @map("concept_id")
-  questionText String             @map("question_text") @db.Text
-  codeSnippet  String?            @map("code_snippet") @db.Text
-  explanation  String?            @db.Text
-  difficulty   String             @default("medium") @db.VarChar(20)
-  orderIndex   Int                @default(1) @map("order_index")
-  createdAt    DateTime           @default(now()) @map("created_at")
+  id             Int                @id @default(autoincrement()) @map("question_id")
+  assessmentId   Int                @map("assessment_id")
+  conceptId      Int?               @map("concept_id")
+  questionType   String             @default("MCQ") @map("question_type") @db.VarChar(30) // MCQ, TRUE_FALSE, SHORT_ANSWER
+  questionText   String             @map("question_text") @db.Text
+  codeSnippet    String?            @map("code_snippet") @db.Text
+  expectedAnswer String?            @map("expected_answer") @db.Text
+  explanation    String?            @db.Text
+  points         Float              @default(1.0)
+  difficulty     String             @default("medium") @db.VarChar(20)
+  orderIndex     Int                @default(1) @map("order_index")
+  createdAt      DateTime           @default(now()) @map("created_at")
 
   assessment Assessment         @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
   concept    Concept?           @relation(fields: [conceptId], references: [id], onDelete: SetNull)
@@ -737,14 +796,17 @@ model QuestionOption {
 }
 
 model AssessmentAttempt {
-  id           Int                @id @default(autoincrement()) @map("attempt_id")
-  assessmentId Int                @map("assessment_id")
-  studentId    Int                @map("student_id")
-  score        Float              @default(0.0)
-  passed       Boolean            @default(false)
-  status       String             @default("completed") @db.VarChar(20)
-  startedAt    DateTime           @default(now()) @map("started_at")
-  completedAt  DateTime?          @map("completed_at")
+  id                 Int                @id @default(autoincrement()) @map("attempt_id")
+  assessmentId       Int                @map("assessment_id")
+  studentId          Int                @map("student_id")
+  attemptNumber      Int                @default(1) @map("attempt_number")
+  score              Float              @default(0.0)
+  passed             Boolean            @default(false)
+  status             String             @default("completed") @db.VarChar(20)
+  instructorFeedback String?            @map("instructor_feedback") @db.Text
+  timeSpentSeconds   Int?               @default(0) @map("time_spent_seconds")
+  startedAt          DateTime           @default(now()) @map("started_at")
+  completedAt        DateTime?          @map("completed_at")
 
   assessment Assessment         @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
   student    Student            @relation(fields: [studentId], references: [userId], onDelete: Cascade)
@@ -760,7 +822,9 @@ model QuestionResponse {
   attemptId           Int               @map("attempt_id")
   questionId          Int               @map("question_id")
   selectedOptionId    Int?              @map("selected_option_id")
+  textAnswer          String?           @map("text_answer") @db.Text
   isCorrect           Boolean           @map("is_correct")
+  pointsEarned        Float             @default(0.0) @map("points_earned")
   responseTimeSeconds Int?              @default(0) @map("response_time_seconds")
 
   attempt        AssessmentAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
@@ -797,11 +861,14 @@ model StudentCourseProgress {
   studentId                 Int      @map("student_id")
   courseId                  Int      @map("course_id")
   currentLevelNumber        Int      @default(1) @map("current_level_number")
+  lastLessonId              Int?     @map("last_lesson_id")
   unlockedLevelsJson        String   @default("[1]") @map("unlocked_levels_json") @db.VarChar(255)
   completedLessonsJson      String   @default("[]") @map("completed_lessons_json") @db.Text
   placementCompleted        Boolean  @default(false) @map("placement_completed")
   placementScore            Float?   @map("placement_score")
   overallProgressPercentage Float    @default(0.0) @map("overall_progress_percentage")
+  totalTimeSpentSeconds     Int      @default(0) @map("total_time_spent_seconds")
+  lastAccessedAt            DateTime @default(now()) @map("last_accessed_at")
   updatedAt                 DateTime @updatedAt @map("updated_at")
 
   student Student @relation(fields: [studentId], references: [userId], onDelete: Cascade)
@@ -813,14 +880,69 @@ model StudentCourseProgress {
   @@map("student_course_progress")
 }
 
+model LessonProgress {
+  id               Int       @id @default(autoincrement()) @map("lesson_progress_id")
+  studentId        Int       @map("student_id")
+  courseId         Int       @map("course_id")
+  lessonId         Int       @map("lesson_id")
+  status           String    @default("NOT_STARTED") @db.VarChar(30) // NOT_STARTED, IN_PROGRESS, COMPLETED
+  isMastered       Boolean   @default(false) @map("is_mastered")
+  lastScore        Float?    @map("last_score")
+  attemptsCount    Int       @default(0) @map("attempts_count")
+  timeSpentSeconds Int       @default(0) @map("time_spent_seconds")
+  completedAt      DateTime? @map("completed_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  student Student @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+  course  Course  @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  lesson  Lesson  @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, lessonId])
+  @@index([studentId])
+  @@index([courseId])
+  @@index([lessonId])
+  @@map("lesson_progresses")
+}
+
+model AdaptiveLearningEvent {
+  id                  Int      @id @default(autoincrement()) @map("event_id")
+  studentId           Int      @map("student_id")
+  courseId            Int      @map("course_id")
+  lessonId            Int?     @map("lesson_id")
+  conceptId           Int?     @map("concept_id")
+  eventType           String   @db.VarChar(50) // LESSON_COMPLETED, ASSESSMENT_SUBMITTED, REMEDIAL_COMPLETED
+  masterySnapshotJson String?  @map("mastery_snapshot_json") @db.Text
+  ruleAction          String   @map("rule_action") @db.VarChar(50)
+  ruleReason          String   @map("rule_reason") @db.Text
+  clusterLabel        String?  @map("cluster_label") @db.VarChar(100)
+  geminiStatus        String   @default("PENDING") @map("gemini_status") @db.VarChar(30) // GENERATED, SKIPPED_MASTERED, FAILED, PENDING
+  geminiContentJson   String?  @map("gemini_content_json") @db.LongText
+  remedialCompleted   Boolean  @default(false) @map("remedial_completed")
+  remedialScore       Float?   @map("remedial_score")
+  createdAt           DateTime @default(now()) @map("created_at")
+
+  student Student  @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+  course  Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  lesson  Lesson?  @relation(fields: [lessonId], references: [id], onDelete: SetNull)
+  concept Concept? @relation(fields: [conceptId], references: [id], onDelete: SetNull)
+
+  @@index([studentId])
+  @@index([courseId])
+  @@index([lessonId])
+  @@index([conceptId])
+  @@map("adaptive_learning_events")
+}
+
 model StudentClusterAssignment {
-  id           Int      @id @default(autoincrement()) @map("cluster_id")
-  studentId    Int      @map("student_id")
-  courseId     Int      @map("course_id")
-  clusterIndex Int      @map("cluster_index")
-  clusterLabel String   @map("cluster_label") @db.VarChar(100)
-  featuresJson String?  @map("features_json") @db.Text
-  updatedAt    DateTime @updatedAt @map("updated_at")
+  id                        Int      @id @default(autoincrement()) @map("cluster_id")
+  studentId                 Int      @map("student_id")
+  courseId                  Int      @map("course_id")
+  clusterIndex              Int      @map("cluster_index")
+  clusterLabel              String   @map("cluster_label") @db.VarChar(100)
+  pedagogicalRecommendation String?  @map("pedagogical_recommendation") @db.Text
+  featuresJson              String?  @map("features_json") @db.Text
+  updatedAt                 DateTime @updatedAt @map("updated_at")
 
   student Student @relation(fields: [studentId], references: [userId], onDelete: Cascade)
   course  Course  @relation(fields: [courseId], references: [id], onDelete: Cascade)
@@ -1066,4 +1188,172 @@ model LiveSessionQuestion {
   @@index([sessionId])
   @@index([studentId])
   @@map("live_session_questions")
+}
+
+enum CertificateType {
+  COMPLETION @map("completion")
+  ATTENDANCE @map("attendance")
+}
+
+model Certificate {
+  id                Int             @id @default(autoincrement()) @map("certificate_id")
+  certificateNumber String          @unique @map("certificate_number") @db.VarChar(80)
+  studentId         Int             @map("student_id")
+  courseId          Int             @map("course_id")
+  institutionId     Int?            @map("institution_id")
+  type              CertificateType @default(COMPLETION)
+  grade             String?         @db.VarChar(50)
+  score             Float?
+  digitalSignature  String          @map("digital_signature") @db.VarChar(512)
+  verificationHash  String          @unique @map("verification_hash") @db.Char(64)
+  issuedAt          DateTime        @default(now()) @map("issued_at")
+
+  student     Student      @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+  course      Course       @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  institution Institution? @relation(fields: [institutionId], references: [userId], onDelete: SetNull)
+
+  @@unique([studentId, courseId, type])
+  @@index([studentId])
+  @@index([courseId])
+  @@index([institutionId])
+  @@map("certificates")
+}
+
+// ----------------------------------------------------
+// Admin Governance, Notifications & Security Logs
+// ----------------------------------------------------
+
+model CourseReport {
+  id             Int       @id @default(autoincrement()) @map("report_id")
+  courseId       Int       @map("course_id")
+  reporterId     Int?      @map("reporter_id")
+  reason         String    @db.VarChar(200)
+  details        String?   @db.Text
+  severity       String    @default("medium") @db.VarChar(20)
+  status         String    @default("open") @db.VarChar(30)
+  reviewedById   Int?      @map("reviewed_by_id")
+  resolutionNote String?   @map("resolution_note") @db.Text
+  actionTaken    String?   @map("action_taken") @db.VarChar(50)
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  course   Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  reporter User?  @relation("CourseReporter", fields: [reporterId], references: [id], onDelete: SetNull)
+
+  @@index([courseId])
+  @@index([reporterId])
+  @@index([status])
+  @@map("course_reports")
+}
+
+model NotificationCampaign {
+  id                Int      @id @default(autoincrement()) @map("campaign_id")
+  title             String   @db.VarChar(200)
+  message           String   @db.Text
+  type              String   @default("system_announcement") @db.VarChar(50)
+  priority          String   @default("normal") @db.VarChar(20)
+  targetType        String   @map("target_type") @db.VarChar(30)
+  targetUserIdsJson String?  @map("target_user_ids_json") @db.Text
+  channelsJson      String   @map("channels_json") @db.VarChar(120)
+  dedupeKey         String?  @unique @map("dedupe_key") @db.VarChar(120)
+  createdById       Int?     @map("created_by_id")
+  totalRecipients   Int      @default(0) @map("total_recipients")
+  sentCount         Int      @default(0) @map("sent_count")
+  deliveredCount    Int      @default(0) @map("delivered_count")
+  readCount         Int      @default(0) @map("read_count")
+  failedCount       Int      @default(0) @map("failed_count")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  createdBy     User?          @relation("CampaignCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  notifications Notification[]
+
+  @@index([createdById])
+  @@index([createdAt])
+  @@map("notification_campaigns")
+}
+
+model Notification {
+  id                Int       @id @default(autoincrement()) @map("notification_id")
+  campaignId        Int?      @map("campaign_id")
+  userId            Int       @map("user_id")
+  title             String    @db.VarChar(200)
+  message           String    @db.Text
+  type              String    @default("system_announcement") @db.VarChar(50)
+  priority          String    @default("normal") @db.VarChar(20)
+  channelsJson      String    @default("[\"in_app\"]") @map("channels_json") @db.VarChar(120)
+  dedupeHash        String?   @map("dedupe_hash") @db.Char(64)
+  deliveryStatus    String    @default("sent") @map("delivery_status") @db.VarChar(30)
+  inAppStatus       String    @default("delivered") @map("in_app_status") @db.VarChar(30)
+  pushStatus        String    @default("not_requested") @map("push_status") @db.VarChar(30)
+  emailStatus       String    @default("not_requested") @map("email_status") @db.VarChar(30)
+  errorMessage      String?   @map("error_message") @db.Text
+  relatedEntityType String?   @map("related_entity_type") @db.VarChar(50)
+  relatedEntityId   String?   @map("related_entity_id") @db.VarChar(100)
+  isRead            Boolean   @default(false) @map("is_read")
+  readAt            DateTime? @map("read_at")
+  deliveredAt       DateTime? @map("delivered_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
+
+  campaign NotificationCampaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  user     User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, dedupeHash])
+  @@index([userId, isRead])
+  @@index([campaignId])
+  @@index([createdAt])
+  @@map("notifications")
+}
+
+model UserDeviceToken {
+  id         Int      @id @default(autoincrement()) @map("device_token_id")
+  userId     Int      @map("user_id")
+  token      String   @unique @db.VarChar(500)
+  platform   String   @default("web") @db.VarChar(30)
+  deviceName String?  @map("device_name") @db.VarChar(120)
+  isActive   Boolean  @default(true) @map("is_active")
+  lastUsedAt DateTime @default(now()) @map("last_used_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isActive])
+  @@map("user_device_tokens")
+}
+
+model SecurityActivityLog {
+  id           Int      @id @default(autoincrement()) @map("log_id")
+  actorId      Int?     @map("actor_id")
+  actorRole    String?  @map("actor_role") @db.VarChar(30)
+  eventType    String   @map("event_type") @db.VarChar(60)
+  category     String   @default("admin") @db.VarChar(30)
+  severity     String   @default("info") @db.VarChar(20)
+  targetType   String?  @map("target_type") @db.VarChar(50)
+  targetId     String?  @map("target_id") @db.VarChar(100)
+  description  String   @db.Text
+  ipAddress    String?  @map("ip_address") @db.VarChar(64)
+  userAgent    String?  @map("user_agent") @db.VarChar(255)
+  metadataJson String?  @map("metadata_json") @db.Text
+  isSuspicious Boolean  @default(false) @map("is_suspicious")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  actor User? @relation("ActivityActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([actorId])
+  @@index([eventType])
+  @@index([category])
+  @@index([isSuspicious])
+  @@index([createdAt])
+  @@map("security_activity_logs")
+}
+
+model SystemSetting {
+  key         String   @id @db.VarChar(100)
+  category    String   @db.VarChar(50)
+  valueJson   String   @map("value_json") @db.Text
+  description String?  @db.VarChar(255)
+  updatedById Int?     @map("updated_by_id")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([category])
+  @@map("system_settings")
 }

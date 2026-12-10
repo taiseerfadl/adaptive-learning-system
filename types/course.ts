@@ -16,6 +16,9 @@ export interface Course {
   price: number;
   status: CourseStatus;
   level?: string;
+  category?: string | null;
+  completionRequirement?: string;
+  passingPercentage?: number;
   institutionId?: number | null;
   instructorId?: number | null;
   instructor?: {
@@ -69,6 +72,9 @@ export interface CreateCourseDTO {
   priceType: PriceType;
   price?: number;
   level?: string;
+  category?: string | null;
+  completionRequirement?: string;
+  passingPercentage?: number;
   status?: CourseStatus;
-  instructorId?: number;
+  instructorId?: number | null;
 }
