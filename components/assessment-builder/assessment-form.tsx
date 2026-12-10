@@ -24,15 +24,18 @@ import {
   ToastViewport,
 } from "@/components/ui";
 import { FixedQuestionsPicker } from "@/components/assessment-builder/fixed-questions-picker";
+import { RandomRulesEditor } from "@/components/assessment-builder/random-rules-editor";
 import { useAuthoringOptions } from "@/hooks/use-authoring-options";
 import {
   assessmentSelectionModeSchema,
   assessmentTypeSchema,
   createAssessmentInputSchema,
+  randomRuleInputSchema,
   type AssessmentSelectionMode,
   type AssessmentType,
   type CreateAssessmentInput,
   type FixedQuestionItemInput,
+  type RandomRuleInput,
   type UpdateAssessmentInput,
 } from "@/lib/validators/assessment-schema";
 import type { AuthorAssessmentView } from "@/services/assessment-service";
@@ -225,6 +228,7 @@ function buildUpdateAssessmentBody(
   values: AssessmentFormValues,
   isLockedByAttempts: boolean,
   fixedQuestions?: FixedQuestionItemInput[],
+  randomRules?: RandomRuleInput[],
 ): UpdateAssessmentInput {
   const timeLimitParsed = parseOptionalPositiveInt(values.timeLimitMinutes);
   const trimmedDesc = values.description.trim();
@@ -241,6 +245,8 @@ function buildUpdateAssessmentBody(
   const maxAttemptsParsed = parseOptionalPositiveInt(values.maxAttempts);
   const supportsFixed =
     values.selectionMode === "fixed" || values.selectionMode === "hybrid";
+  const supportsRandom =
+    values.selectionMode === "random" || values.selectionMode === "hybrid";
 
   return {
     type: values.type,
@@ -258,6 +264,17 @@ function buildUpdateAssessmentBody(
             questionId: fq.questionId,
             orderIndex: idx + 1,
             points: fq.points,
+          })),
+        }
+      : {}),
+    ...(supportsRandom && randomRules !== undefined
+      ? {
+          randomRules: randomRules.map((rr) => ({
+            conceptId: rr.conceptId ?? null,
+            difficulty: rr.difficulty ?? null,
+            questionType: rr.questionType ?? null,
+            questionCount: rr.questionCount,
+            pointsPerQuestion: rr.pointsPerQuestion,
           })),
         }
       : {}),
@@ -342,6 +359,10 @@ export function AssessmentForm({
   const [fixedQuestionsError, setFixedQuestionsError] = useState<
     string | undefined
   >(undefined);
+  const [randomRules, setRandomRules] = useState<RandomRuleInput[]>([]);
+  const [randomRulesError, setRandomRulesError] = useState<string | undefined>(
+    undefined,
+  );
 
   useEffect(() => {
     return () => {
@@ -412,6 +433,18 @@ export function AssessmentForm({
               : [],
           );
           setFixedQuestionsError(undefined);
+          setRandomRules(
+            Array.isArray(view.randomRules)
+              ? view.randomRules.map((rr) => ({
+                  conceptId: rr.conceptId ?? null,
+                  difficulty: rr.difficulty ?? null,
+                  questionType: rr.questionType ?? null,
+                  questionCount: rr.questionCount,
+                  pointsPerQuestion: rr.pointsPerQuestion,
+                }))
+              : [],
+          );
+          setRandomRulesError(undefined);
           reset(viewToFormValues(view));
           setAssessmentLoaded(true);
         } else {
@@ -438,12 +471,17 @@ export function AssessmentForm({
   const selectedCourseId = watch("courseId");
   const selectedType = watch("type");
   const selectedMode = watch("selectionMode");
+  const selectedCourseConcepts =
+    courses.find((c) => String(c.courseId) === selectedCourseId)?.concepts ??
+    [];
 
   const onSubmit = async (values: AssessmentFormValues) => {
     if (isSubmittingRef.current) return;
 
     const supportsFixed =
       values.selectionMode === "fixed" || values.selectionMode === "hybrid";
+    const supportsRandom =
+      values.selectionMode === "random" || values.selectionMode === "hybrid";
     if (isEditMode && !isLockedByAttempts && supportsFixed) {
       const seen = new Set<number>();
       for (const fq of fixedQuestions) {
@@ -472,6 +510,48 @@ export function AssessmentForm({
       setFixedQuestionsError(undefined);
     }
 
+    if (isEditMode && !isLockedByAttempts && supportsRandom) {
+      if (randomRules.length > 15) {
+        const msg = "عدد القواعد العشوائية يجب ألا يتجاوز 15";
+        setRandomRulesError(msg);
+        setToastMsg(msg);
+        setToastVariant("destructive");
+        setToastOpen(true);
+        return;
+      }
+      const seenSigs = new Set<string>();
+      for (const rr of randomRules) {
+        const parsedRule = randomRuleInputSchema.safeParse({
+          conceptId: rr.conceptId ?? null,
+          difficulty: rr.difficulty ?? null,
+          questionType: rr.questionType ?? null,
+          questionCount: rr.questionCount,
+          pointsPerQuestion: rr.pointsPerQuestion,
+        });
+        if (!parsedRule.success) {
+          const msg =
+            parsedRule.error.issues[0]?.message ??
+            "تحقق من قيم القواعد العشوائية";
+          setRandomRulesError(msg);
+          setToastMsg(msg);
+          setToastVariant("destructive");
+          setToastOpen(true);
+          return;
+        }
+        const sig = `${rr.conceptId ?? "all"}::${rr.difficulty ?? "all"}::${rr.questionType ?? "all"}`;
+        if (seenSigs.has(sig)) {
+          const msg = "لا يمكن تكرار قاعدة عشوائية بنفس المفهوم والفلاتر";
+          setRandomRulesError(msg);
+          setToastMsg(msg);
+          setToastVariant("destructive");
+          setToastOpen(true);
+          return;
+        }
+        seenSigs.add(sig);
+      }
+      setRandomRulesError(undefined);
+    }
+
     isSubmittingRef.current = true;
     setSubmitting(true);
     let succeeded = false;
@@ -486,6 +566,7 @@ export function AssessmentForm({
             values,
             isLockedByAttempts,
             supportsFixed ? fixedQuestions : undefined,
+            supportsRandom ? randomRules : undefined,
           )
         : buildCreateAssessmentBody(values);
 
@@ -891,6 +972,22 @@ export function AssessmentForm({
               }}
               disabled={submitting || isLockedByAttempts}
               error={fixedQuestionsError}
+            />
+          )}
+
+        {/* ── Random rules editor (edit mode, random/hybrid) ── */}
+        {isEditMode &&
+          (selectedMode === "random" || selectedMode === "hybrid") && (
+            <RandomRulesEditor
+              courseId={Number(selectedCourseId) || 0}
+              concepts={selectedCourseConcepts}
+              value={randomRules}
+              onChange={(next) => {
+                setRandomRules(next);
+                setRandomRulesError(undefined);
+              }}
+              disabled={submitting || isLockedByAttempts}
+              error={randomRulesError}
             />
           )}
 
