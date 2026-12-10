@@ -499,6 +499,17 @@ export function AssessmentList() {
                           <div className="flex items-center gap-2">
                             <Button
                               type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={isBusy}
+                              onClick={() =>
+                                router.push(`${basePath}/${item.id}/edit`)
+                              }
+                            >
+                              تعديل
+                            </Button>
+                            <Button
+                              type="button"
                               variant={item.isPublished ? "outline" : "default"}
                               size="sm"
                               disabled={isBusy}

@@ -31,7 +31,9 @@ import {
   type AssessmentSelectionMode,
   type AssessmentType,
   type CreateAssessmentInput,
+  type UpdateAssessmentInput,
 } from "@/lib/validators/assessment-schema";
+import type { AuthorAssessmentView } from "@/services/assessment-service";
 
 // ─── Label maps ──────────────────────────────────────────────────────────────
 
@@ -139,7 +141,10 @@ const assessmentFormSchema = z
     if (!parsed.success) {
       for (const issue of parsed.error.issues) {
         const [field] = issue.path;
-        if (field === "courseId" && (!Number.isSafeInteger(courseIdNum) || courseIdNum <= 0)) {
+        if (
+          field === "courseId" &&
+          (!Number.isSafeInteger(courseIdNum) || courseIdNum <= 0)
+        ) {
           continue;
         }
         if (field === "passingScore") {
@@ -160,6 +165,37 @@ const assessmentFormSchema = z
   });
 
 type AssessmentFormValues = z.infer<typeof assessmentFormSchema>;
+
+function createDefaultFormValues(): AssessmentFormValues {
+  return {
+    courseId: "",
+    type: "short_quiz",
+    title: "",
+    description: "",
+    passingScorePercent: "70",
+    timeLimitMinutes: "",
+    maxAttempts: "",
+    selectionMode: "fixed",
+    shuffleQuestions: false,
+    shuffleOptions: false,
+  };
+}
+
+function viewToFormValues(view: AuthorAssessmentView): AssessmentFormValues {
+  return {
+    courseId: String(view.courseId),
+    type: view.type,
+    title: view.title,
+    description: view.description ?? "",
+    passingScorePercent: String(Number((view.passingScore * 100).toFixed(2))),
+    timeLimitMinutes:
+      view.timeLimitMinutes !== null ? String(view.timeLimitMinutes) : "",
+    maxAttempts: view.maxAttempts !== null ? String(view.maxAttempts) : "",
+    selectionMode: view.selectionMode,
+    shuffleQuestions: view.shuffleQuestions,
+    shuffleOptions: view.shuffleOptions,
+  };
+}
 
 function buildCreateAssessmentBody(
   values: AssessmentFormValues,
@@ -183,32 +219,79 @@ function buildCreateAssessmentBody(
   };
 }
 
-function getCreateErrorMessage(status: number): string {
+function buildUpdateAssessmentBody(
+  values: AssessmentFormValues,
+  isLockedByAttempts: boolean,
+): UpdateAssessmentInput {
+  const timeLimitParsed = parseOptionalPositiveInt(values.timeLimitMinutes);
+  const trimmedDesc = values.description.trim();
+
+  if (isLockedByAttempts) {
+    return {
+      title: values.title.trim(),
+      description: trimmedDesc.length > 0 ? trimmedDesc : null,
+      timeLimitMinutes: timeLimitParsed.ok ? timeLimitParsed.value : null,
+    };
+  }
+
+  const passingParsed = parsePassingScorePercent(values.passingScorePercent);
+  const maxAttemptsParsed = parseOptionalPositiveInt(values.maxAttempts);
+
+  return {
+    type: values.type,
+    title: values.title.trim(),
+    description: trimmedDesc.length > 0 ? trimmedDesc : null,
+    passingScore: passingParsed.ok ? passingParsed.ratio : 0.7,
+    timeLimitMinutes: timeLimitParsed.ok ? timeLimitParsed.value : null,
+    maxAttempts: maxAttemptsParsed.ok ? maxAttemptsParsed.value : null,
+    selectionMode: values.selectionMode,
+    shuffleQuestions: values.shuffleQuestions,
+    shuffleOptions: values.shuffleOptions,
+  };
+}
+
+function getSubmitErrorMessage(status: number, isEditMode: boolean): string {
   switch (status) {
     case 401:
       return "يجب تسجيل الدخول للقيام بهذا الإجراء";
     case 403:
-      return "ليس لديك صلاحية لإنشاء الاختبارات";
+      return isEditMode
+        ? "ليس لديك صلاحية لتعديل هذا الاختبار"
+        : "ليس لديك صلاحية لإنشاء الاختبارات";
+    case 404:
+      return "الاختبار المطلوب غير موجود أو تم حذفه";
     case 400:
       return "بيانات الاختبار غير صحيحة، تحقق من الحقول";
     case 409:
-      return "تعذّر إنشاء الاختبار بسبب تعارض في البيانات";
+      return "لا يمكن تعديل بعض الحقول بعد وجود محاولات مسجلة";
     default:
-      return "حدث خطأ في الخادم أثناء إنشاء الاختبار، يرجى المحاولة مرة أخرى";
+      return isEditMode
+        ? "حدث خطأ في الخادم أثناء تحديث الاختبار، يرجى المحاولة مرة أخرى"
+        : "حدث خطأ في الخادم أثناء إنشاء الاختبار، يرجى المحاولة مرة أخرى";
   }
 }
 
 // ─── Props ───────────────────────────────────────────────────────────────────
 
 interface AssessmentFormProps {
+  mode?: "create" | "edit";
+  assessmentId?: number;
   returnPath?: string;
 }
 
 // ─── Component ───────────────────────────────────────────────────────────────
 
 export function AssessmentForm({
+  mode = "create",
+  assessmentId,
   returnPath = "/instructor/assessments",
 }: AssessmentFormProps) {
+  const isEditMode = mode === "edit";
+  const isValidAssessmentId =
+    typeof assessmentId === "number" &&
+    Number.isSafeInteger(assessmentId) &&
+    assessmentId > 0;
+
   const router = useRouter();
   const {
     courses,
@@ -228,6 +311,18 @@ export function AssessmentForm({
   );
   const [toastMsg, setToastMsg] = useState("");
 
+  // Edit mode assessment fetch state
+  const [assessmentLoading, setAssessmentLoading] = useState(
+    isEditMode && isValidAssessmentId,
+  );
+  const [assessmentLoaded, setAssessmentLoaded] = useState(!isEditMode);
+  const [assessmentStatusCode, setAssessmentStatusCode] = useState<
+    number | null
+  >(null);
+  const [assessmentFetchError, setAssessmentFetchError] = useState(false);
+  const [assessmentFetchTick, setAssessmentFetchTick] = useState(0);
+  const [attemptsCount, setAttemptsCount] = useState(0);
+
   useEffect(() => {
     return () => {
       if (redirectTimerRef.current) {
@@ -240,24 +335,73 @@ export function AssessmentForm({
     register,
     watch,
     setValue,
+    reset,
     handleSubmit,
     formState: { errors },
   } = useForm<AssessmentFormValues>({
     resolver: zodResolver(assessmentFormSchema),
-    defaultValues: {
-      courseId: "",
-      type: "short_quiz",
-      title: "",
-      description: "",
-      passingScorePercent: "70",
-      timeLimitMinutes: "",
-      maxAttempts: "",
-      selectionMode: "fixed",
-      shuffleQuestions: false,
-      shuffleOptions: false,
-    },
+    defaultValues: createDefaultFormValues(),
   });
 
+  useEffect(() => {
+    if (!isEditMode || !isValidAssessmentId) return;
+    let cancelled = false;
+
+    async function fetchAssessment() {
+      setAssessmentLoading(true);
+      setAssessmentFetchError(false);
+      setAssessmentStatusCode(null);
+
+      try {
+        const res = await fetch(`/api/instructor/assessments/${assessmentId}`, {
+          credentials: "include",
+        });
+
+        if (cancelled) return;
+        setAssessmentStatusCode(res.status);
+
+        if (res.status === 401 || res.status === 403 || res.status === 404) {
+          setAssessmentLoaded(false);
+          return;
+        }
+
+        if (!res.ok) {
+          setAssessmentFetchError(true);
+          setAssessmentLoaded(false);
+          return;
+        }
+
+        const json = await res.json();
+        if (cancelled) return;
+
+        if (json?.success && json?.data) {
+          const view = json.data as AuthorAssessmentView;
+          setAttemptsCount(
+            typeof view.attemptsCount === "number" ? view.attemptsCount : 0,
+          );
+          reset(viewToFormValues(view));
+          setAssessmentLoaded(true);
+        } else {
+          setAssessmentFetchError(true);
+          setAssessmentLoaded(false);
+        }
+      } catch {
+        if (cancelled) return;
+        setAssessmentFetchError(true);
+        setAssessmentLoaded(false);
+        setAssessmentStatusCode(null);
+      } finally {
+        if (!cancelled) setAssessmentLoading(false);
+      }
+    }
+
+    void fetchAssessment();
+    return () => {
+      cancelled = true;
+    };
+  }, [isEditMode, isValidAssessmentId, assessmentId, assessmentFetchTick, reset]);
+
+  const isLockedByAttempts = isEditMode && attemptsCount > 0;
   const selectedCourseId = watch("courseId");
   const selectedType = watch("type");
   const selectedMode = watch("selectionMode");
@@ -269,10 +413,16 @@ export function AssessmentForm({
     let succeeded = false;
 
     try {
-      const body = buildCreateAssessmentBody(values);
+      const url = isEditMode
+        ? `/api/instructor/assessments/${assessmentId}`
+        : "/api/instructor/assessments";
+      const method = isEditMode ? "PATCH" : "POST";
+      const body = isEditMode
+        ? buildUpdateAssessmentBody(values, isLockedByAttempts)
+        : buildCreateAssessmentBody(values);
 
-      const res = await fetch("/api/instructor/assessments", {
-        method: "POST",
+      const res = await fetch(url, {
+        method,
         credentials: "include",
         headers: {
           "Content-Type": "application/json",
@@ -281,14 +431,18 @@ export function AssessmentForm({
       });
 
       if (!res.ok) {
-        setToastMsg(getCreateErrorMessage(res.status));
+        setToastMsg(getSubmitErrorMessage(res.status, isEditMode));
         setToastVariant("destructive");
         setToastOpen(true);
         return;
       }
 
       succeeded = true;
-      setToastMsg("تم إنشاء الاختبار كمسودة بنجاح");
+      setToastMsg(
+        isEditMode
+          ? "تم تحديث الاختبار بنجاح"
+          : "تم إنشاء الاختبار كمسودة بنجاح",
+      );
       setToastVariant("success");
       setToastOpen(true);
       redirectTimerRef.current = setTimeout(
@@ -307,8 +461,20 @@ export function AssessmentForm({
     }
   };
 
-  // ── 401 / 403 static guards — no server text shown ──
-  if (coursesStatusCode === 401) {
+  // ── Guards (invalid ID, 401/403/404, loading, fetch error) ──
+  if (isEditMode && !isValidAssessmentId) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-4 py-24 text-center">
+        <p className="text-lg font-semibold text-[var(--color-text)]">
+          معرّف الاختبار غير صالح
+        </p>
+        <Button variant="outline" onClick={() => router.push(returnPath)}>
+          العودة إلى الاختبارات
+        </Button>
+      </div>
+    );
+  }
+  if (coursesStatusCode === 401 || assessmentStatusCode === 401) {
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-24 text-center">
         <p className="text-lg font-semibold text-[var(--color-text)]">
@@ -317,12 +483,48 @@ export function AssessmentForm({
       </div>
     );
   }
-  if (coursesStatusCode === 403) {
+  if (coursesStatusCode === 403 || assessmentStatusCode === 403) {
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-24 text-center">
         <p className="text-lg font-semibold text-[var(--color-text)]">
           ليس لديك صلاحية الوصول إلى هذه الصفحة
         </p>
+      </div>
+    );
+  }
+  if (isEditMode && assessmentStatusCode === 404) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-4 py-24 text-center">
+        <p className="text-lg font-semibold text-[var(--color-text)]">
+          الاختبار المطلوب غير موجود أو تم حذفه
+        </p>
+        <Button variant="outline" onClick={() => router.push(returnPath)}>
+          العودة إلى الاختبارات
+        </Button>
+      </div>
+    );
+  }
+  if (isEditMode && assessmentFetchError) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-4 py-24 text-center">
+        <p className="text-lg font-semibold text-[var(--color-text)]">
+          تعذّر تحميل بيانات الاختبار
+        </p>
+        <Button
+          variant="outline"
+          onClick={() => setAssessmentFetchTick((t) => t + 1)}
+        >
+          إعادة المحاولة
+        </Button>
+      </div>
+    );
+  }
+  if (isEditMode && assessmentLoading) {
+    return (
+      <div className="flex flex-col gap-6 p-6">
+        <Skeleton className="h-8 w-48" />
+        <Skeleton className="h-24 w-full" />
+        <Skeleton className="h-48 w-full" />
       </div>
     );
   }
@@ -337,9 +539,17 @@ export function AssessmentForm({
         {/* ── Page header ── */}
         <div className="flex items-center justify-between">
           <h1 className="text-2xl font-bold text-[var(--color-text)]">
-            إنشاء اختبار جديد
+            {isEditMode ? "تعديل الاختبار" : "إنشاء اختبار جديد"}
           </h1>
         </div>
+
+        {/* ── Attempts lock notice ── */}
+        {isLockedByAttempts && (
+          <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+            يوجد {attemptsCount} محاولة مسجلة على هذا الاختبار؛ تم قفل الإعدادات
+            الأساسية، ويُسمح بتعديل العنوان والوصف والمدة الزمنية فقط.
+          </div>
+        )}
 
         {/* ── Course & Type ── */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -367,10 +577,11 @@ export function AssessmentForm({
             ) : (
               <Select
                 value={selectedCourseId}
-                disabled={courses.length === 0 || submitting}
-                onValueChange={(v) =>
-                  setValue("courseId", v, { shouldValidate: true })
-                }
+                disabled={isEditMode || courses.length === 0 || submitting}
+                onValueChange={(v) => {
+                  if (isEditMode) return;
+                  setValue("courseId", v, { shouldValidate: true });
+                }}
               >
                 <SelectTrigger>
                   <SelectValue
@@ -393,6 +604,11 @@ export function AssessmentForm({
                 </SelectContent>
               </Select>
             )}
+            {isEditMode && (
+              <p className="text-xs text-[var(--color-text-muted)]">
+                الدورة للقراءة فقط ولا يمكن تغييرها بعد إنشاء الاختبار
+              </p>
+            )}
             {errors.courseId && (
               <p className="text-xs text-red-400">{errors.courseId.message}</p>
             )}
@@ -405,7 +621,7 @@ export function AssessmentForm({
             </label>
             <Select
               value={selectedType}
-              disabled={submitting}
+              disabled={submitting || isLockedByAttempts}
               onValueChange={(v) => setValue("type", v as AssessmentType)}
             >
               <SelectTrigger>
@@ -481,7 +697,7 @@ export function AssessmentForm({
               min={0}
               max={100}
               step={1}
-              disabled={submitting}
+              disabled={submitting || isLockedByAttempts}
               {...register("passingScorePercent")}
             />
             {errors.passingScorePercent && (
@@ -529,7 +745,7 @@ export function AssessmentForm({
               max={100}
               step={1}
               placeholder="غير محدود"
-              disabled={submitting}
+              disabled={submitting || isLockedByAttempts}
               {...register("maxAttempts")}
             />
             {errors.maxAttempts && (
@@ -548,7 +764,7 @@ export function AssessmentForm({
             </label>
             <Select
               value={selectedMode}
-              disabled={submitting}
+              disabled={submitting || isLockedByAttempts}
               onValueChange={(v) =>
                 setValue("selectionMode", v as AssessmentSelectionMode)
               }
@@ -575,7 +791,7 @@ export function AssessmentForm({
             <label className="flex w-fit cursor-pointer items-center gap-2 text-sm text-[var(--color-text)]">
               <Checkbox
                 checked={watch("shuffleQuestions")}
-                disabled={submitting}
+                disabled={submitting || isLockedByAttempts}
                 onCheckedChange={(checked) =>
                   setValue("shuffleQuestions", !!checked)
                 }
@@ -585,7 +801,7 @@ export function AssessmentForm({
             <label className="flex w-fit cursor-pointer items-center gap-2 text-sm text-[var(--color-text)]">
               <Checkbox
                 checked={watch("shuffleOptions")}
-                disabled={submitting}
+                disabled={submitting || isLockedByAttempts}
                 onCheckedChange={(checked) =>
                   setValue("shuffleOptions", !!checked)
                 }
@@ -611,10 +827,15 @@ export function AssessmentForm({
               submitting ||
               coursesLoading ||
               coursesError ||
-              !selectedCourseId
+              !selectedCourseId ||
+              (isEditMode && (assessmentLoading || !assessmentLoaded))
             }
           >
-            {submitting ? "جارٍ الحفظ…" : "حفظ الاختبار"}
+            {submitting
+              ? "جارٍ الحفظ…"
+              : isEditMode
+                ? "حفظ التعديلات"
+                : "حفظ الاختبار"}
           </Button>
         </div>
       </form>
