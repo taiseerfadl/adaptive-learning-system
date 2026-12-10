@@ -1326,3 +1326,83 @@ export async function getStudentAssessment(
         questionCount,
     };
 }
+
+// ---------------------------------------------------------------------------
+// نتيجة محاولة مسلّمة للطالب
+// ---------------------------------------------------------------------------
+
+export type AttemptResultView = Omit<SubmitAttemptResult, "conceptOutcomes">;
+
+export async function getAttemptResult(
+    studentUserId: number,
+    attemptId: number,
+): Promise<AttemptResultView> {
+    const attempt = await prisma.assessmentAttempt.findUnique({
+        where: { id: attemptId },
+        select: {
+            id: true,
+            student_id: true,
+            status: true,
+            score: true,
+            max_score: true,
+            score_percent: true,
+            passed: true,
+            started_at: true,
+            submitted_at: true,
+            attemptQuestions: {
+                orderBy: { order_index: "asc" },
+                select: {
+                    id: true,
+                    question_id: true,
+                    points: true,
+                    studentAnswer: {
+                        select: {
+                            grading_status: true,
+                            is_correct: true,
+                            points_earned: true,
+                        },
+                    },
+                },
+            },
+        },
+    });
+
+    if (!attempt || attempt.student_id !== studentUserId) {
+        throw new NotFoundError("المحاولة غير موجودة");
+    }
+
+    if (attempt.status === ATTEMPT_STATUS.IN_PROGRESS) {
+        throw new QuestionBankError("CONFLICT", "لم يتم تسليم المحاولة بعد");
+    }
+
+    const questions: SubmitQuestionOutcome[] = attempt.attemptQuestions.map(
+        (aq) => ({
+            attemptQuestionId: aq.id,
+            questionId: aq.question_id,
+            gradingStatus:
+                aq.studentAnswer?.grading_status ?? GradingStatus.AUTO_GRADED,
+            isCorrect: aq.studentAnswer ? aq.studentAnswer.is_correct : false,
+            pointsEarned: aq.studentAnswer
+                ? Number(aq.studentAnswer.points_earned)
+                : 0,
+            maxPoints: Number(aq.points),
+        }),
+    );
+
+    const hasPendingEssay = questions.some(
+        (q) => q.gradingStatus === GradingStatus.PENDING,
+    );
+
+    return {
+        attemptId: attempt.id,
+        status: attempt.status as AttemptStatus,
+        score: Number(attempt.score),
+        maxScore: Number(attempt.max_score),
+        scorePercent:
+            attempt.score_percent !== null ? Number(attempt.score_percent) : 0,
+        passed: hasPendingEssay ? null : attempt.passed,
+        hasPendingEssay,
+        submittedAt: (attempt.submitted_at ?? attempt.started_at).toISOString(),
+        questions,
+    };
+}
