@@ -240,6 +240,7 @@ export async function startAttempt(
     const assessment = await prisma.assessment.findFirst({
         where: { id: assessmentId, is_published: true, deleted_at: null },
         include: {
+            course: { select: { institution_id: true, instructor_id: true } },
             assessmentQuestions: { orderBy: { order_index: "asc" } },
             randomRules: { orderBy: { id: "asc" } },
         },
@@ -358,9 +359,15 @@ export async function startAttempt(
     const slotCandidates: number[][] = [];
     const slotPoints: number[] = [];
 
+    const effectiveOwnerId =
+        assessment.course.institution_id ?? assessment.course.instructor_id;
+
     for (const rule of assessment.randomRules) {
         const rows = await prisma.question.findMany({
             where: {
+                ...(effectiveOwnerId !== null
+                    ? { owner_user_id: effectiveOwnerId }
+                    : {}),
                 deleted_at: null,
                 is_active: true,
                 current_version_id: { not: null },
