@@ -30,6 +30,65 @@ enum PermissionLevel {
   MODERATOR   @map("Moderator")
 }
 
+enum CourseStatus {
+  DRAFT     @map("draft")
+  PUBLISHED @map("published")
+  PAUSED    @map("paused")
+}
+
+enum CoursePricingType {
+  FREE @map("free")
+  PAID @map("paid")
+}
+
+enum CourseCurrency {
+  YER
+  SAR
+  USD
+}
+
+enum EnrollmentMode {
+  AUTO   @map("auto")
+  MANUAL @map("manual")
+}
+
+enum EnrollmentStatus {
+  PENDING   @map("pending")
+  APPROVED  @map("approved")
+  REJECTED  @map("rejected")
+  CANCELLED @map("cancelled")
+}
+
+enum ModuleLevel {
+  BEGINNER     @map("beginner")
+  INTERMEDIATE @map("intermediate")
+  ADVANCED     @map("advanced")
+}
+
+enum LessonContentType {
+  TEXT  @map("text")
+  VIDEO @map("video")
+  FILE  @map("file")
+}
+
+enum LessonLevelType {
+  BASIC    @map("basic")
+  ADVANCED @map("advanced")
+}
+
+enum VideoProvider {
+  NONE              @map("none")
+  YOUTUBE           @map("youtube")
+  CLOUDFLARE_STREAM @map("cloudflare_stream")
+}
+
+enum AttendanceStatus {
+  PRESENT @map("present")
+  ABSENT  @map("absent")
+  LATE    @map("late")
+  EXCUSED @map("excused")
+}
+
 model User {
   id              Int        @id @default(autoincrement()) @map("user_id")
   name            String?    @db.VarChar(100)
@@ -53,6 +112,7 @@ model User {
   emailTokens    EmailVerificationToken[]
   phoneTokens    PhoneVerificationToken[]
   passwordTokens PasswordResetToken[]
+  reviewedEnrollments Enrollment[] @relation("EnrollmentReviewer")
 
   @@map("users")
 }
@@ -67,6 +127,7 @@ model Student {
 
   user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   institution Institution? @relation(fields: [institutionId], references: [userId], onDelete: SetNull)
+  enrollments Enrollment[]
 
   @@unique([institutionId, academicId])
   @@index([institutionId])
@@ -82,6 +143,9 @@ model Instructor {
 
   user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   institution Institution? @relation(fields: [institutionId], references: [userId], onDelete: SetNull)
+  courses     Course[]
+  skills      Skill[]
+  topics      Topic[]
 
   @@unique([institutionId, academicId])
   @@index([institutionId])
@@ -97,6 +161,7 @@ model Institution {
   user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   students    Student[]
   instructors Instructor[]
+  courses     Course[]
 
   @@map("institutions")
 }
@@ -166,4 +231,295 @@ model PasswordResetToken {
   @@index([userId])
   @@index([expiresAt])
   @@map("password_reset_tokens")
+}
+
+model Course {
+  id                  Int               @id @default(autoincrement()) @map("course_id")
+  instructorId        Int               @map("instructor_id")
+  institutionId       Int?              @map("institution_id")
+  title               String            @db.VarChar(200)
+  description         String            @db.Text
+  category            String            @db.VarChar(100)
+  thumbnailUrl        String?           @map("thumbnail_url") @db.VarChar(255)
+  status              CourseStatus      @default(DRAFT)
+  pricingType         CoursePricingType @default(FREE) @map("pricing_type")
+  price               Decimal           @default(0.00) @db.Decimal(10, 2)
+  currency            CourseCurrency?
+  discountPrice       Decimal?          @map("discount_price") @db.Decimal(10, 2)
+  discountStartsAt    DateTime?         @map("discount_starts_at")
+  discountEndsAt      DateTime?         @map("discount_ends_at")
+  isFreeOffer         Boolean           @default(false) @map("is_free_offer")
+  freeOfferStartsAt   DateTime?         @map("free_offer_starts_at")
+  freeOfferEndsAt     DateTime?         @map("free_offer_ends_at")
+  enrollmentOpen      Boolean           @default(true) @map("enrollment_open")
+  maxStudents         Int?              @map("max_students")
+  enrollmentStartsAt  DateTime?         @map("enrollment_starts_at")
+  enrollmentEndsAt    DateTime?         @map("enrollment_ends_at")
+  enrollmentMode      EnrollmentMode    @default(AUTO) @map("enrollment_mode")
+  deletedAt           DateTime?         @map("deleted_at")
+  createdAt           DateTime          @default(now()) @map("created_at")
+  updatedAt           DateTime          @updatedAt @map("updated_at")
+
+  instructor  Instructor     @relation(fields: [instructorId], references: [userId], onDelete: Restrict)
+  institution Institution?   @relation(fields: [institutionId], references: [userId], onDelete: SetNull)
+  enrollments Enrollment[]
+  modules     CourseModule[]
+  lessons     CourseLesson[]
+  attempts     StudentAttempt[]
+  attendance   AttendanceRecord[]
+  courseSkills CourseSkill[]
+  courseTopics CourseTopic[]
+
+  @@index([instructorId])
+  @@index([institutionId])
+  @@index([status])
+  @@index([deletedAt])
+  @@map("courses")
+}
+
+model Enrollment {
+  id              Int              @id @default(autoincrement()) @map("enrollment_id")
+  courseId        Int              @map("course_id")
+  studentId       Int              @map("student_id")
+  status          EnrollmentStatus @default(PENDING)
+  paymentVerified Boolean          @default(false) @map("payment_verified")
+  enrolledAt      DateTime         @default(now()) @map("enrolled_at")
+  reviewedAt      DateTime?        @map("reviewed_at")
+  reviewedBy      Int?             @map("reviewed_by")
+
+  course         Course             @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  student        Student            @relation(fields: [studentId], references: [userId], onDelete: Restrict)
+  reviewedByUser User?              @relation("EnrollmentReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
+  lessonProgress LessonProgress[]
+  attempts       StudentAttempt[]
+  attendance     AttendanceRecord[]
+
+  @@unique([courseId, studentId])
+  @@index([courseId, status])
+  @@index([studentId])
+  @@index([reviewedBy])
+  @@map("enrollments")
+}
+
+model CourseModule {
+  id                     Int         @id @default(autoincrement()) @map("module_id")
+  courseId               Int         @map("course_id")
+  title                  String      @db.VarChar(200)
+  level                  ModuleLevel @default(BEGINNER)
+  order                  Int         @default(1)
+  quizAfterEveryNLessons Int         @default(0) @map("quiz_after_every_n_lessons")
+  createdAt              DateTime    @default(now()) @map("created_at")
+  updatedAt              DateTime    @updatedAt @map("updated_at")
+
+  course       Course         @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  lessons      CourseLesson[]
+  moduleSkills ModuleSkill[]
+  moduleTopics ModuleTopic[]
+
+  @@index([courseId, order])
+  @@map("course_modules")
+}
+
+model CourseLesson {
+  id                 Int               @id @default(autoincrement()) @map("lesson_id")
+  moduleId           Int               @map("module_id")
+  courseId           Int               @map("course_id")
+  title              String            @db.VarChar(200)
+  topic              String?           @db.VarChar(200)
+  contentType        LessonContentType @default(TEXT) @map("content_type")
+  textContent        String?           @map("text_content") @db.Text
+  videoProvider      VideoProvider     @default(NONE) @map("video_provider")
+  videoUrl           String?           @map("video_url") @db.VarChar(500)
+  cloudflareVideoUid String?           @map("cloudflare_video_uid") @db.VarChar(128)
+  attachmentUrl      String?           @map("attachment_url") @db.VarChar(500)
+  attachmentName     String?           @map("attachment_name") @db.VarChar(255)
+  durationMinutes    Int?              @map("duration_minutes")
+  isFreePreview      Boolean           @default(false) @map("is_free_preview")
+  levelType          LessonLevelType   @default(BASIC) @map("level_type")
+  order              Int               @default(1)
+  createdAt          DateTime          @default(now()) @map("created_at")
+  updatedAt          DateTime          @updatedAt @map("updated_at")
+
+  module       CourseModule     @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  course       Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  progress     LessonProgress[]
+  lessonSkills LessonSkill[]
+  lessonTopics LessonTopic[]
+
+  @@index([moduleId, order])
+  @@index([courseId])
+  @@map("course_lessons")
+}
+
+model LessonProgress {
+  id              Int       @id @default(autoincrement()) @map("progress_id")
+  enrollmentId    Int       @map("enrollment_id")
+  lessonId        Int       @map("lesson_id")
+  studentId       Int       @map("student_id")
+  completed       Boolean   @default(false)
+  progressPercent Int       @default(0) @map("progress_percent")
+  watchedSeconds  Int       @default(0) @map("watched_seconds")
+  lastAccessedAt  DateTime  @default(now()) @map("last_accessed_at")
+  completedAt     DateTime? @map("completed_at")
+
+  enrollment Enrollment   @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  lesson     CourseLesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@unique([enrollmentId, lessonId])
+  @@index([studentId])
+  @@index([lessonId])
+  @@map("lesson_progress")
+}
+
+model StudentAttempt {
+  id           Int      @id @default(autoincrement()) @map("attempt_id")
+  enrollmentId Int      @map("enrollment_id")
+  courseId     Int      @map("course_id")
+  studentId    Int      @map("student_id")
+  title        String   @db.VarChar(200)
+  score        Decimal  @db.Decimal(5, 2)
+  maxScore     Decimal  @default(100.00) @map("max_score") @db.Decimal(5, 2)
+  passed       Boolean  @default(false)
+  attemptedAt  DateTime @default(now()) @map("attempted_at")
+
+  enrollment Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  course     Course     @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@index([enrollmentId])
+  @@index([courseId, studentId])
+  @@map("student_attempts")
+}
+
+model AttendanceRecord {
+  id           Int              @id @default(autoincrement()) @map("attendance_id")
+  enrollmentId Int              @map("enrollment_id")
+  courseId     Int              @map("course_id")
+  studentId    Int              @map("student_id")
+  sessionTitle String           @map("session_title") @db.VarChar(200)
+  sessionDate  DateTime         @map("session_date")
+  status       AttendanceStatus @default(PRESENT)
+  notes        String?          @db.VarChar(255)
+  recordedBy   Int              @map("recorded_by")
+  createdAt    DateTime         @default(now()) @map("created_at")
+
+  enrollment Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  course     Course     @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@index([enrollmentId])
+  @@index([courseId, sessionDate])
+  @@map("attendance_records")
+}
+
+model Skill {
+  id           Int         @id @default(autoincrement()) @map("skill_id")
+  instructorId Int         @map("instructor_id")
+  name         String      @db.VarChar(150)
+  description  String?     @db.Text
+  category     String?     @db.VarChar(120)
+  level        ModuleLevel @default(INTERMEDIATE)
+  createdAt    DateTime    @default(now()) @map("created_at")
+  updatedAt    DateTime    @updatedAt @map("updated_at")
+
+  instructor   Instructor    @relation(fields: [instructorId], references: [userId], onDelete: Cascade)
+  topics       Topic[]
+  courseSkills CourseSkill[]
+  moduleSkills ModuleSkill[]
+  lessonSkills LessonSkill[]
+
+  @@unique([instructorId, name])
+  @@index([instructorId])
+  @@map("skills")
+}
+
+model CourseSkill {
+  courseId Int @map("course_id")
+  skillId  Int @map("skill_id")
+
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  skill  Skill  @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@id([courseId, skillId])
+  @@index([skillId])
+  @@map("course_skills")
+}
+
+model LessonSkill {
+  lessonId Int @map("lesson_id")
+  skillId  Int @map("skill_id")
+
+  lesson CourseLesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  skill  Skill        @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@id([lessonId, skillId])
+  @@index([skillId])
+  @@map("lesson_skills")
+}
+
+model Topic {
+  id           Int      @id @default(autoincrement()) @map("topic_id")
+  instructorId Int      @map("instructor_id")
+  skillId      Int?     @map("skill_id")
+  name         String   @db.VarChar(150)
+  description  String?  @db.Text
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  instructor   Instructor    @relation(fields: [instructorId], references: [userId], onDelete: Cascade)
+  skill        Skill?        @relation(fields: [skillId], references: [id], onDelete: SetNull)
+  courseTopics CourseTopic[]
+  moduleTopics ModuleTopic[]
+  lessonTopics LessonTopic[]
+
+  @@unique([instructorId, name])
+  @@index([instructorId])
+  @@index([skillId])
+  @@map("topics")
+}
+
+model ModuleSkill {
+  moduleId Int @map("module_id")
+  skillId  Int @map("skill_id")
+
+  module CourseModule @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  skill  Skill        @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@id([moduleId, skillId])
+  @@index([skillId])
+  @@map("module_skills")
+}
+
+model CourseTopic {
+  courseId Int @map("course_id")
+  topicId  Int @map("topic_id")
+
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  topic  Topic  @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@id([courseId, topicId])
+  @@index([topicId])
+  @@map("course_topics")
+}
+
+model ModuleTopic {
+  moduleId Int @map("module_id")
+  topicId  Int @map("topic_id")
+
+  module CourseModule @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  topic  Topic        @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@id([moduleId, topicId])
+  @@index([topicId])
+  @@map("module_topics")
+}
+
+model LessonTopic {
+  lessonId Int @map("lesson_id")
+  topicId  Int @map("topic_id")
+
+  lesson CourseLesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  topic  Topic        @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@id([lessonId, topicId])
+  @@index([topicId])
+  @@map("lesson_topics")
 }

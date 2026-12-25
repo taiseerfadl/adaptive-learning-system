@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-const protectedRoutes = ["/dashboard", "/settings", "/profile", "/admin"];
+const protectedRoutes = [
+  "/dashboard",
+  "/settings",
+  "/profile",
+  "/admin",
+  "/instructor",
+];
 
 const authRoutes = [
   "/auth/login",

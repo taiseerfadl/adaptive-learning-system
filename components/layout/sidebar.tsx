@@ -17,6 +17,9 @@ import {
   AlertCircle,
   CreditCard,
   Settings,
+  Bell,
+  CalendarCheck,
+  Sparkles,
   PanelLeftClose,
   PanelLeftOpen,
 } from "lucide-react";
@@ -100,7 +103,17 @@ function getNavSections(
               href: "/instructor/content",
               icon: Route,
             },
+            {
+              label: t("nav.skillsAndTopics", undefined, "المهارات والموضوعات"),
+              href: "/instructor/skills",
+              icon: Sparkles,
+            },
             { label: t("nav.students", undefined, "الطلاب"), href: "/instructor/students", icon: Users },
+            {
+              label: t("nav.attendance", undefined, "الحضور والمتابعة"),
+              href: "/instructor/attendance",
+              icon: CalendarCheck,
+            },
             {
               label: t("nav.assessments", undefined, "التقييمات"),
               href: "/instructor/assessments",
@@ -126,7 +139,13 @@ function getNavSections(
               href: "/instructor/chat",
               icon: MessageSquare,
             },
+            {
+              label: t("nav.notifications", undefined, "الإشعارات"),
+              href: "/instructor/notifications",
+              icon: Bell,
+            },
             { label: t("nav.profile", undefined, "الملف الشخصي"), href: "/instructor/profile", icon: Award },
+            { label: t("nav.settings", undefined, "الإعدادات"), href: "/instructor/settings", icon: Settings },
           ],
         },
       ];

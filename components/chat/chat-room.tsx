@@ -24,6 +24,7 @@ export interface ChatRoomProps extends ComponentProps {
 export function ChatRoom({
   title = "chat room",
   description,
+  loading = false,
   children,
   className,
   online,

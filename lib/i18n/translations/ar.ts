@@ -64,7 +64,9 @@ export const ar = {
     instructorDashboard: "لوحة تحكم المدرب",
     educationManagement: "إدارة التعليم",
     contentAndLessons: "المحتوى والدروس",
+    skillsAndTopics: "المهارات والموضوعات",
     students: "الطلاب",
+    attendance: "الحضور والمتابعة",
     monitoring: "المتابعة",
     analytics: "التحليلات",
 

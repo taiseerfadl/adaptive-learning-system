@@ -1,0 +1,150 @@
+warning: in the working copy of '.gitignore', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/adaptive/adjust-difficulty/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/adaptive/calculate-level/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/adaptive/recommend/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/adaptive/weak-areas/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/admin/audit/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/admin/billing/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/admin/institutions/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/admin/roles/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/admin/system/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/admin/users/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/auth/me/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/chat/[id]/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/chat/messages/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/chat/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/chat/send/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/chat/typing/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/institution/analytics/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/institution/courses/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/institution/departments/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/institution/instructors/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/institution/programs/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/institution/reports/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/instructor/assessments/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/instructor/chat/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/instructor/content/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/instructor/courses/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/instructor/live/[id]/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/instructor/live/create/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/instructor/live/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/instructor/students/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/live/[id]/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/live/chat/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/live/participants/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/live/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/live/token/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/notifications/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/student/assessments/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/student/chat/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/student/courses/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/student/live/join/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/student/live/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/student/progress/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/upload/image/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/api/upload/video/route.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/instructor/analytics/page.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/instructor/content/[courseId]/lessons/[lessonId]/page.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/instructor/content/[courseId]/page.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/instructor/content/page.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/instructor/my-courses/[id]/edit/page.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/instructor/my-courses/[id]/modules/page.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/instructor/my-courses/[id]/page.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/instructor/my-courses/[id]/students/page.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/instructor/my-courses/create/page.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/instructor/my-courses/page.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/instructor/page.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/instructor/profile/edit/page.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/instructor/profile/page.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/instructor/students/[studentId]/page.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/instructor/students/[studentId]/progress/page.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/instructor/students/page.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'app/student/notifications/page.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'components/ui/data-table.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'lib/validators/course-schema.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'prisma/migrations/migration_lock.toml', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'services/instructor-service.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'stores/instructor-store.ts', LF will be replaced by CRLF the next time Git touches it
+ .gitignore                                         |   17 [32m+[m[31m-[m
+ app/api/adaptive/adjust-difficulty/route.ts        |    8 [32m+[m
+ app/api/adaptive/calculate-level/route.ts          |    8 [32m+[m
+ app/api/adaptive/recommend/route.ts                |   97 [32m++[m
+ app/api/adaptive/weak-areas/route.ts               |  100 [32m++[m
+ app/api/admin/audit/route.ts                       |    8 [32m+[m
+ app/api/admin/billing/route.ts                     |    8 [32m+[m
+ app/api/admin/institutions/route.ts                |    8 [32m+[m
+ app/api/admin/roles/route.ts                       |    8 [32m+[m
+ app/api/admin/system/route.ts                      |    8 [32m+[m
+ app/api/admin/users/route.ts                       |    8 [32m+[m
+ app/api/auth/me/route.ts                           |   15 [32m+[m[31m-[m
+ app/api/chat/[id]/route.ts                         |    8 [32m+[m
+ app/api/chat/messages/route.ts                     |    8 [32m+[m
+ app/api/chat/route.ts                              |    8 [32m+[m
+ app/api/chat/send/route.ts                         |    8 [32m+[m
+ app/api/chat/typing/route.ts                       |    8 [32m+[m
+ app/api/institution/analytics/route.ts             |    8 [32m+[m
+ app/api/institution/courses/route.ts               |    8 [32m+[m
+ app/api/institution/departments/route.ts           |    8 [32m+[m
+ app/api/institution/instructors/route.ts           |    8 [32m+[m
+ app/api/institution/programs/route.ts              |    8 [32m+[m
+ app/api/institution/reports/route.ts               |    8 [32m+[m
+ app/api/instructor/assessments/route.ts            |    8 [32m+[m
+ app/api/instructor/chat/route.ts                   |    8 [32m+[m
+ app/api/instructor/content/route.ts                |    8 [32m+[m
+ app/api/instructor/courses/route.ts                |   89 [32m++[m
+ app/api/instructor/live/[id]/route.ts              |    8 [32m+[m
+ app/api/instructor/live/create/route.ts            |    8 [32m+[m
+ app/api/instructor/live/route.ts                   |    8 [32m+[m
+ app/api/instructor/students/route.ts               |   21 [32m+[m
+ app/api/live/[id]/route.ts                         |    8 [32m+[m
+ app/api/live/chat/route.ts                         |    8 [32m+[m
+ app/api/live/participants/route.ts                 |    8 [32m+[m
+ app/api/live/route.ts                              |    8 [32m+[m
+ app/api/live/token/route.ts                        |    8 [32m+[m
+ app/api/notifications/route.ts                     |  127 [32m+++[m
+ app/api/student/assessments/route.ts               |    8 [32m+[m
+ app/api/student/chat/route.ts                      |    8 [32m+[m
+ app/api/student/courses/route.ts                   |    8 [32m+[m
+ app/api/student/live/join/route.ts                 |    8 [32m+[m
+ app/api/student/live/route.ts                      |    8 [32m+[m
+ app/api/student/progress/route.ts                  |    8 [32m+[m
+ app/api/upload/image/route.ts                      |   86 [32m++[m
+ app/api/upload/video/route.ts                      |    8 [32m+[m
+ app/instructor/analytics/page.tsx                  |  470 [32m++++++++[m[31m-[m
+ .../content/[courseId]/lessons/[lessonId]/page.tsx |  583 [32m++++++++++[m[31m-[m
+ app/instructor/content/[courseId]/page.tsx         |   17 [32m+[m[31m-[m
+ app/instructor/content/page.tsx                    |  171 [32m+++[m[31m-[m
+ app/instructor/layout.tsx                          |    5 [32m+[m[31m-[m
+ app/instructor/my-courses/[id]/edit/page.tsx       |  835 [32m+++++++++++++++[m[31m-[m
+ app/instructor/my-courses/[id]/modules/page.tsx    | 1009 [32m+++++++++++++++++++[m[31m-[m
+ app/instructor/my-courses/[id]/page.tsx            |  687 [32m++++++++++++[m[31m-[m
+ app/instructor/my-courses/[id]/students/page.tsx   |  457 [32m++++++++[m[31m-[m
+ app/instructor/my-courses/create/page.tsx          |  936 [32m+++++++++++++++++[m[31m-[m
+ app/instructor/my-courses/page.tsx                 |  920 [32m+++++++++++++++++[m[31m-[m
+ app/instructor/page.tsx                            |  437 [32m+++++++[m[31m--[m
+ app/instructor/profile/edit/page.tsx               |  454 [32m++++++++[m[31m-[m
+ app/instructor/profile/page.tsx                    |  154 [32m++[m[31m-[m
+ app/instructor/students/[studentId]/page.tsx       |  366 [32m++++++[m[31m-[m
+ .../students/[studentId]/progress/page.tsx         |  526 [32m+++++++++[m[31m-[m
+ app/instructor/students/page.tsx                   |  562 [32m++++++++++[m[31m-[m
+ app/student/notifications/page.tsx                 |   17 [32m+[m[31m-[m
+ components/chat/chat-room.tsx                      |    1 [32m+[m
+ components/layout/notifications-dropdown.tsx       |  113 [32m++[m[31m-[m
+ components/layout/sidebar.tsx                      |   19 [32m+[m
+ components/layout/user-nav.tsx                     |   40 [32m+[m[31m-[m
+ components/modals/confirm-modal.tsx                |    2 [32m+[m[31m-[m
+ components/modals/share-modal.tsx                  |    2 [32m+[m[31m-[m
+ components/ui/calendar.tsx                         |   44 [32m+[m[31m-[m
+ components/ui/data-table.tsx                       |  209 [32m++[m[31m--[m
+ context/auth-context.tsx                           |    8 [32m+[m[31m-[m
+ lib/i18n/translations/ar.ts                        |    2 [32m+[m
+ lib/i18n/translations/en.ts                        |    2 [32m+[m
+ lib/validators/course-schema.ts                    |  151 [32m+++[m
+ middleware.ts                                      |    8 [32m+[m[31m-[m
+ prisma.config.ts                                   |    4 [32m+[m[31m-[m
+ prisma/schema.prisma                               |  356 [32m+++++++[m
+ services/instructor-service.ts                     |  604 [32m++++++++++++[m
+ stores/instructor-store.ts                         |  534 [32m+++++++++++[m
+ tsconfig.json                                      |    2 [32m+[m[31m-[m
+ tsconfig.tsbuildinfo                               |    2 [32m+[m[31m-[m
+ 82 files changed, 11229 insertions(+), 328 deletions(-)

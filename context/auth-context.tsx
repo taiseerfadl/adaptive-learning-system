@@ -10,6 +10,7 @@ import {
 } from "react";
 
 import type { User } from "@/types/user";
+import { refreshSessionOnce } from "@/lib/api/instructor-fetch";
 
 export interface AuthContextValue {
   user: User | null;
@@ -41,13 +42,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
       // إذا انتهت صلاحية Access Token، نحاول تجديده تلقائياً بواسطة Refresh Token
       if (response.status === 401) {
-        const refreshResponse = await fetch("/api/auth/refresh", {
-          method: "POST",
-          credentials: "include",
-        });
+        const refreshed = await refreshSessionOnce();
 
         // إذا نجح التجديد، نعيد محاولة جلب البيانات
-        if (refreshResponse.ok) {
+        if (refreshed) {
           response = await fetch("/api/auth/me", {
             method: "GET",
             credentials: "include",

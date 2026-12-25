@@ -66,7 +66,9 @@ export const en: Translations = {
     instructorDashboard: "Instructor Dashboard",
     educationManagement: "Education Management",
     contentAndLessons: "Content & Lessons",
+    skillsAndTopics: "Skills & Topics",
     students: "Students",
+    attendance: "Attendance & Follow-Up",
     monitoring: "Monitoring",
     analytics: "Analytics",
 

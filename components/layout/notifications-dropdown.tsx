@@ -52,32 +52,72 @@ const NOTIFICATION_COLORS: Record<NotificationType, string> = {
 function NotificationsDropdown() {
   const { user } = useAuth();
   const { locale, t } = useLanguage();
+  const isEn = locale === "en";
   const [notifications, setNotifications] = React.useState<Notification[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
   const [open, setOpen] = React.useState(false);
 
-  const unreadCount = notifications.filter((n) => !n.isRead).length;
+  const safeNotifications = Array.isArray(notifications) ? notifications : [];
+  const unreadCount = safeNotifications.filter((n) => !n.isRead).length;
 
   const fetchNotifications = React.useCallback(async () => {
-    if (!user) return;
+    if (!user) {
+      setNotifications([]);
+      setIsLoading(false);
+      return;
+    }
     setIsLoading(true);
     try {
-      const token =
-        typeof window !== "undefined"
-          ? localStorage.getItem("als_access_token")
-          : null;
       const res = await fetch(`${API_BASE_URL}/notifications`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        credentials: "include",
       });
       if (!res.ok) throw new Error("failed");
       const body = await res.json();
-      setNotifications((body.data as Notification[]) ?? []);
+      const rawList: Array<Record<string, unknown>> = Array.isArray(body?.data?.notifications)
+        ? body.data.notifications
+        : Array.isArray(body?.data)
+          ? body.data
+          : Array.isArray(body)
+            ? body
+            : [];
+
+      const normalized: Notification[] = rawList.map((item, idx) => {
+        const rawType = String(item.type ?? "");
+        const mappedType: NotificationType =
+          rawType in NOTIFICATION_ICONS
+            ? (rawType as NotificationType)
+            : rawType === "enrollment"
+              ? "student_needs_support"
+              : "course_approved";
+
+        const title = isEn
+          ? String(item.titleEn ?? item.title ?? "")
+          : String(item.titleAr ?? item.title ?? "");
+        const bodyText = isEn
+          ? String(item.bodyEn ?? item.message ?? "")
+          : String(item.bodyAr ?? item.message ?? "");
+        const combinedMessage =
+          title && bodyText && title !== bodyText
+            ? `${title} — ${bodyText}`
+            : title || bodyText || (isEn ? "New notification" : "إشعار جديد");
+
+        return {
+          id: String(item.id ?? `notif-${idx}`),
+          userId: String(item.userId ?? user.id ?? ""),
+          type: mappedType,
+          message: combinedMessage,
+          isRead: Boolean(item.isRead),
+          createdAt: String(item.createdAt ?? new Date().toISOString()),
+        };
+      });
+
+      setNotifications(normalized);
     } catch {
-      // Keep state on fetch fail
+      setNotifications([]);
     } finally {
       setIsLoading(false);
     }
-  }, [user]);
+  }, [user, isEn]);
 
   React.useEffect(() => {
     fetchNotifications();
@@ -86,28 +126,16 @@ function NotificationsDropdown() {
   async function markAsRead(notification: Notification) {
     if (notification.isRead) return;
     setNotifications((prev) =>
-      prev.map((n) => (n.id === notification.id ? { ...n, isRead: true } : n)),
+      (Array.isArray(prev) ? prev : []).map((n) =>
+        n.id === notification.id ? { ...n, isRead: true } : n,
+      ),
     );
-    const token =
-      typeof window !== "undefined"
-        ? localStorage.getItem("als_access_token")
-        : null;
-    fetch(`${API_BASE_URL}/notifications/${notification.id}/read`, {
-      method: "PATCH",
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-    }).catch(() => {});
   }
 
   function markAllAsRead() {
-    setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
-    const token =
-      typeof window !== "undefined"
-        ? localStorage.getItem("als_access_token")
-        : null;
-    fetch(`${API_BASE_URL}/notifications/read-all`, {
-      method: "PATCH",
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-    }).catch(() => {});
+    setNotifications((prev) =>
+      (Array.isArray(prev) ? prev : []).map((n) => ({ ...n, isRead: true })),
+    );
   }
 
   const dateLocale = locale === "en" ? enUS : ar;
@@ -152,7 +180,7 @@ function NotificationsDropdown() {
           <div className="flex items-center justify-center py-10">
             <Spinner size="md" />
           </div>
-        ) : notifications.length === 0 ? (
+        ) : safeNotifications.length === 0 ? (
           <EmptyState
             icon={Bell}
             title={t("notifications.noNotifications", undefined, "لا توجد إشعارات")}
@@ -162,8 +190,18 @@ function NotificationsDropdown() {
         ) : (
           <ScrollArea className="max-h-96">
             <ul className="flex flex-col py-1">
-              {notifications.map((notification) => {
-                const Icon = NOTIFICATION_ICONS[notification.type];
+              {safeNotifications.map((notification) => {
+                const Icon = NOTIFICATION_ICONS[notification.type] ?? Bell;
+                const colorClass =
+                  NOTIFICATION_COLORS[notification.type] ??
+                  "bg-blue-500/10 text-blue-400";
+                const parsedDate = new Date(notification.createdAt);
+                const timeAgoText = Number.isNaN(parsedDate.getTime())
+                  ? ""
+                  : formatDistanceToNow(parsedDate, {
+                      addSuffix: true,
+                      locale: dateLocale,
+                    });
                 return (
                   <li key={notification.id}>
                     <button
@@ -177,7 +215,7 @@ function NotificationsDropdown() {
                       <span
                         className={cn(
                           "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
-                          NOTIFICATION_COLORS[notification.type],
+                          colorClass,
                         )}
                       >
                         <Icon className="h-4 w-4" aria-hidden="true" />
@@ -193,12 +231,11 @@ function NotificationsDropdown() {
                         >
                           {notification.message}
                         </span>
-                        <span className="text-xs text-[var(--color-text-muted)]">
-                          {formatDistanceToNow(
-                            new Date(notification.createdAt),
-                            { addSuffix: true, locale: dateLocale },
-                          )}
-                        </span>
+                        {timeAgoText && (
+                          <span className="text-xs text-[var(--color-text-muted)]">
+                            {timeAgoText}
+                          </span>
+                        )}
                       </span>
                       {!notification.isRead && (
                         <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-blue-500" />

@@ -51,7 +51,7 @@ export function ShareModal({
           className="min-w-0"
         />
         <ModalButton
-          variant="secondary"
+          variant="outline"
           size="icon"
           onClick={() => void copy()}
           aria-label={copied ? "تم النسخ" : "نسخ الرابط"}

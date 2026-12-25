@@ -17,8 +17,15 @@ import {
 import { useAuth } from "@/context/auth-context";
 import { useLanguage } from "@/context/language-context";
 
-function getInitials(fullName: string): string {
-  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+function getInitials(
+  fullName?: string | null,
+  ...fallbacks: Array<string | null | undefined>
+): string {
+  const candidate =
+    [fullName, ...fallbacks].find(
+      (value): value is string => typeof value === "string" && value.trim().length > 0,
+    ) ?? "";
+  const parts = candidate.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return "؟";
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
@@ -58,6 +65,16 @@ function UserNav() {
           ? "/institution/settings"
           : "/admin/system/general";
 
+  const displayName =
+    user.name?.trim() ||
+    user.username?.trim() ||
+    user.email?.trim() ||
+    t("nav.user", undefined, "مستخدم");
+  const secondaryContact =
+    user.email?.trim() ||
+    user.phoneNumber?.trim() ||
+    (user.username ? `@${user.username}` : "");
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -67,8 +84,13 @@ function UserNav() {
           aria-label={t("nav.userMenu", undefined, "قائمة المستخدم")}
         >
           <Avatar className="h-9 w-9">
-            <AvatarImage src={user.profileImageUrl} alt={user.name} />
-            <AvatarFallback>{getInitials(user.name)}</AvatarFallback>
+            <AvatarImage
+              src={user.profileImageUrl ?? undefined}
+              alt={displayName}
+            />
+            <AvatarFallback>
+              {getInitials(user.name, user.username, user.email)}
+            </AvatarFallback>
           </Avatar>
         </button>
       </DropdownMenuTrigger>
@@ -76,11 +98,13 @@ function UserNav() {
       <DropdownMenuContent align="end" className="w-64">
         <DropdownMenuLabel className="flex flex-col gap-0.5 px-2.5 py-2">
           <span className="truncate text-sm font-semibold text-[var(--color-text)]">
-            {user.name}
+            {displayName}
           </span>
-          <span className="truncate text-xs font-normal text-[var(--color-text-muted)]">
-            {user.email}
-          </span>
+          {secondaryContact && (
+            <span className="truncate text-xs font-normal text-[var(--color-text-muted)]">
+              {secondaryContact}
+            </span>
+          )}
           <span className="mt-1 w-fit rounded-full bg-blue-500/10 px-2 py-0.5 text-[11px] font-medium text-blue-300">
             {roleLabel}
           </span>

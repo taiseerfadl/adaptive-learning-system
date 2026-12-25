@@ -1,26 +1,19 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import { verifyAccessToken } from "@/lib/auth/jwt";
-import { getUserForSession } from "@/services/auth-service";
+import { getAuthenticatedSessionUser } from "@/lib/auth/instructor-guard";
 
 export const runtime = "nodejs";
 
 export async function GET() {
   try {
-    const cookieStore = await cookies();
-    const accessToken = cookieStore.get("accessToken")?.value;
-
-    if (!accessToken) {
+    const result = await getAuthenticatedSessionUser();
+    if ("error" in result && result.error) {
       return NextResponse.json(
         { authenticated: false, user: null },
         { status: 401 },
       );
     }
 
-    const payload = verifyAccessToken(accessToken);
-    const user = await getUserForSession(payload.userId, payload.sessionId);
-
-    return NextResponse.json({ authenticated: true, user });
+    return NextResponse.json({ authenticated: true, user: result.user });
   } catch {
     return NextResponse.json(
       { authenticated: false, user: null },

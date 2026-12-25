@@ -58,7 +58,7 @@ export function ConfirmModal({
           {cancelLabel}
         </ModalButton>
         <ModalButton
-          variant={destructive ? "destructive" : "default"}
+          variant={destructive ? "danger" : "default"}
           onClick={() => void onConfirm()}
           isLoading={isLoading}
         >
