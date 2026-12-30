@@ -46,28 +46,31 @@ function Topbar({ onSearch }: TopbarProps) {
   }
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-bg)] px-4 backdrop-blur-sm sm:px-6">
-      {user && <MobileNav accountType={user.accountType} />}
+    <div className="sticky top-0 z-30 bg-[var(--color-bg)]/85 px-3 pt-3 pb-1 backdrop-blur-md sm:px-4 lg:px-5">
+      <header className="flex h-16 items-center gap-3 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] px-4 shadow-[var(--shadow-sm)] sm:px-5">
+        {user && <MobileNav accountType={user.accountType} />}
 
-      <form
-        onSubmit={handleSearchSubmit}
-        className="hidden max-w-sm flex-1 sm:block"
-      >
-        <SearchInput
-          value={query}
-          onChange={handleSearch}
-          placeholder={t("common.searchPlaceholder", undefined, "ابحث عن دورة، طالب، أو شهادة...")}
-        />
-      </form>
+        <form
+          onSubmit={handleSearchSubmit}
+          className="hidden max-w-md flex-1 sm:block"
+        >
+          <SearchInput
+            value={query}
+            onChange={handleSearch}
+            placeholder={t("common.searchPlaceholder", undefined, "ابحث عن دورة، طالب، أو شهادة...")}
+            className="[&_input]:bg-[var(--color-bg-soft)] [&_input]:border-[var(--color-border)]"
+          />
+        </form>
 
-      <div className="ms-auto flex items-center gap-2">
-        <ThemeToggle />
-        <LanguageSwitcher />
-        <NotificationsDropdown />
-        <Separator orientation="vertical" className="mx-1 h-6" />
-        <UserNav />
-      </div>
-    </header>
+        <div className="ms-auto flex items-center gap-2">
+          <ThemeToggle />
+          <LanguageSwitcher />
+          <NotificationsDropdown />
+          <Separator orientation="vertical" className="mx-1 h-5" />
+          <UserNav />
+        </div>
+      </header>
+    </div>
   );
 }
 

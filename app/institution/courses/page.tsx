@@ -1,11 +1,10 @@
-import { CourseApprovalList as Component } from "@/components/institution/course-approval-list";
+import { CoursesManager, InstitutionSectionNav } from "@/components/institution";
 
-export default function Page() {
+export default function InstitutionCoursesPage() {
   return (
-    <Component
-      loading={false}
-      title="الدورات"
-      description="واجهة الدورات ضمن مساحة المؤسسة. المكوّن الحالي محفوظ؛ استكمال عرض السجلات والإجراءات يتطلب توصيل بيانات هذه الصفحة بالمصدر المعتمد."
-    />
+    <div className="space-y-6 font-sans">
+      <InstitutionSectionNav section="courses" />
+      <CoursesManager />
+    </div>
   );
 }

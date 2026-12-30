@@ -1,11 +1,28 @@
-import { QuizInterface as Component } from "@/components/student/quiz-interface";
+import { AssessmentRunner } from "@/components/student/assessment-runner";
+import { Breadcrumbs, PageHeader } from "@/components/layout";
 
-export default function Page() {
+export default async function StudentAssessmentPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  const assessmentId = parseInt(id, 10);
+
   return (
-    <Component
-      loading={false}
-      title="تفاصيل التقييم"
-      description="واجهة تفاصيل التقييم ضمن مساحة الطالب. المكوّن الحالي محفوظ؛ استكمال عرض السجلات والإجراءات يتطلب توصيل بيانات هذه الصفحة بالمصدر المعتمد."
-    />
+    <div className="space-y-6 font-sans">
+      <Breadcrumbs
+        items={[
+          { label: "الطالب", href: "/student" },
+          { label: "التقييمات", href: "/student/assessments" },
+          { label: "تنفيذ الاختبار" },
+        ]}
+      />
+      <PageHeader
+        title="الاختبار التقييمي"
+        description="أجب عن الأسئلة ليتم حساب نتيجتك وتحديث مستوى إتقان المهارات عبر خوارزمية BKT."
+      />
+      <AssessmentRunner assessmentId={assessmentId} />
+    </div>
   );
 }

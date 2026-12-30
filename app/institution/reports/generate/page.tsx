@@ -1,11 +1,14 @@
-import { ReportGenerator as Component } from "@/components/institution/report-generator";
+import { ReportGenerator as Component, InstitutionSectionNav } from "@/components/institution";
 
 export default function Page() {
   return (
-    <Component
-      loading={false}
-      title="إنشاء تقرير"
-      description="واجهة إنشاء تقرير ضمن مساحة المؤسسة. المكوّن الحالي محفوظ؛ استكمال عرض السجلات والإجراءات يتطلب توصيل بيانات هذه الصفحة بالمصدر المعتمد."
-    />
+    <div className="space-y-6 font-sans">
+      <InstitutionSectionNav section="analytics" />
+      <Component
+        loading={false}
+        title="إنشاء تقرير"
+        description="واجهة إنشاء تقرير ضمن مساحة المؤسسة. المكوّن الحالي محفوظ؛ استكمال عرض السجلات والإجراءات يتطلب توصيل بيانات هذه الصفحة بالمصدر المعتمد."
+      />
+    </div>
   );
 }

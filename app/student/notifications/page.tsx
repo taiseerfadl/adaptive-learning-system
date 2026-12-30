@@ -1,11 +1,25 @@
-import { NotificationList as Component } from "@/components/notifications/notification-list";
+"use client";
 
-export default function Page() {
+import { NotificationList } from "@/components/notifications/notification-list";
+import { Breadcrumbs, PageHeader } from "@/components/layout";
+import { Card } from "@/components/ui";
+
+export default function StudentNotificationsPage() {
   return (
-    <Component
-      loading={false}
-      title="الإشعارات"
-      description="واجهة الإشعارات ضمن مساحة الطالب. المكوّن الحالي محفوظ؛ استكمال عرض السجلات والإجراءات يتطلب توصيل بيانات هذه الصفحة بالمصدر المعتمد."
-    />
+    <div className="space-y-6">
+      <Breadcrumbs
+        items={[
+          { label: "الطالب", href: "/student" },
+          { label: "مركز الإشعارات" },
+        ]}
+      />
+      <PageHeader
+        title="الإشعارات والتنبيهات"
+        description="تابع آخر التحديثات المتعلقة بدوراتك، مواعيد التقييمات، والتنبيهات الأكاديمية والتكيفية."
+      />
+      <Card className="p-4 sm:p-5">
+        <NotificationList notifications={[]} isLoading={false} />
+      </Card>
+    </div>
   );
 }

@@ -125,6 +125,12 @@ export const createAssessmentInputSchema = z
       .positive("معرّف المستوى غير صالح")
       .nullable()
       .optional(),
+    lessonId: z
+      .number()
+      .int()
+      .positive("معرّف الدرس غير صالح")
+      .nullable()
+      .optional(),
     type: assessmentTypeSchema,
     title: trimmedTitleSchema,
     description: trimmedDescriptionSchema.nullable().optional(),
@@ -185,6 +191,12 @@ export const updateAssessmentInputSchema = z
       .number()
       .int()
       .positive("معرّف المستوى غير صالح")
+      .nullable()
+      .optional(),
+    lessonId: z
+      .number()
+      .int()
+      .positive("معرّف الدرس غير صالح")
       .nullable()
       .optional(),
     type: assessmentTypeSchema.optional(),
@@ -263,3 +275,14 @@ export type RandomRuleInput = z.infer<typeof randomRuleInputSchema>;
 export type CreateAssessmentInput = z.input<typeof createAssessmentInputSchema>;
 export type UpdateAssessmentInput = z.input<typeof updateAssessmentInputSchema>;
 export type AssessmentListFilters = z.input<typeof assessmentListFiltersSchema>;
+
+// ---- من main: يستخدمه app/api/adaptive/weak-areas/route.ts ----
+export const remedialCheckSchema = z.object({
+  eventId: z.coerce.number().int().positive(),
+  answers: z.array(
+    z.object({
+      questionIndex: z.coerce.number().int().min(0),
+      selectedAnswer: z.string().min(1),
+    }),
+  ),
+});

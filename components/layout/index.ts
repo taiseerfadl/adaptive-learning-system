@@ -4,6 +4,7 @@ export * from "./mobile-nav";
 export * from "./navbar";
 export * from "./notifications-dropdown";
 export * from "./page-header";
+export * from "./section-nav";
 export * from "./sidebar";
 export * from "./sidebar-item";
 export * from "./theme-toggle";

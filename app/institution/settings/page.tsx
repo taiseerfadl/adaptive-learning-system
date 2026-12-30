@@ -1,11 +1,10 @@
-import { SystemSettingsForm as Component } from "@/components/admin/system-settings-form";
+import { InstitutionSettingsView, InstitutionSectionNav } from "@/components/institution";
 
-export default function Page() {
+export default function InstitutionSettingsPage() {
   return (
-    <Component
-      loading={false}
-      title="إعدادات المؤسسة"
-      description="واجهة إعدادات المؤسسة ضمن مساحة المؤسسة. المكوّن الحالي محفوظ؛ استكمال عرض السجلات والإجراءات يتطلب توصيل بيانات هذه الصفحة بالمصدر المعتمد."
-    />
+    <div className="space-y-6 font-sans">
+      <InstitutionSectionNav section="institution" />
+      <InstitutionSettingsView />
+    </div>
   );
 }

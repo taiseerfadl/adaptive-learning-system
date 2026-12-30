@@ -1,11 +1,27 @@
-import { LiveSessionList as Component } from "@/components/live/live-session-list";
+"use client";
 
-export default function Page() {
+import { useAuth } from "@/hooks/use-auth";
+import { LiveListView } from "@/components/live/live-list-view";
+import { Loader2 } from "lucide-react";
+
+export default function StudentLiveListPage() {
+  const { user, loading } = useAuth();
+
+  if (loading || !user) {
+    return (
+      <div className="flex h-96 w-full items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
   return (
-    <Component
-      loading={false}
-      title="الجلسات المباشرة"
-      description="واجهة الجلسات المباشرة ضمن مساحة الطالب. المكوّن الحالي محفوظ؛ استكمال عرض السجلات والإجراءات يتطلب توصيل بيانات هذه الصفحة بالمصدر المعتمد."
-    />
+    <div className="w-full">
+      <LiveListView
+        currentUserId={user.id}
+        currentUserRole="STUDENT"
+        basePath="/student/live"
+      />
+    </div>
   );
 }

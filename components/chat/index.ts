@@ -19,3 +19,4 @@ export * from "./chat-search";
 export * from "./chat-sidebar";
 export * from "./chat-typing-indicator";
 export * from "./chat-user-item";
+export * from "./chat-view";

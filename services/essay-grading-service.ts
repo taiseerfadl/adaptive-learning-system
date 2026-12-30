@@ -240,7 +240,7 @@ export async function gradeEssayWithAI(
               assessment: {
                 select: {
                   course: {
-                    select: { institution_id: true, instructor_id: true },
+                    select: { institutionId: true, instructorId: true },
                   },
                 },
               },
@@ -267,8 +267,8 @@ export async function gradeEssayWithAI(
   }
 
   const courseOwnerId =
-    eg.studentAnswer.attempt.assessment.course.institution_id ??
-    eg.studentAnswer.attempt.assessment.course.instructor_id;
+    eg.studentAnswer.attempt.assessment.course.institutionId ??
+    eg.studentAnswer.attempt.assessment.course.instructorId;
   if (courseOwnerId !== effectiveOwnerId) {
     throw new ForbiddenError("لا تملك صلاحية تصحيح هذا الاختبار");
   }
@@ -495,7 +495,7 @@ export async function reviewEssayGrading(
               assessment: {
                 select: {
                   course: {
-                    select: { institution_id: true, instructor_id: true },
+                    select: { institutionId: true, instructorId: true },
                   },
                 },
               },
@@ -511,8 +511,8 @@ export async function reviewEssayGrading(
   }
 
   const courseOwnerId =
-    eg.studentAnswer.attempt.assessment.course.institution_id ??
-    eg.studentAnswer.attempt.assessment.course.instructor_id;
+    eg.studentAnswer.attempt.assessment.course.institutionId ??
+    eg.studentAnswer.attempt.assessment.course.instructorId;
   if (courseOwnerId !== effectiveOwnerId) {
     throw new ForbiddenError("لا تملك صلاحية مراجعة هذا الاختبار");
   }

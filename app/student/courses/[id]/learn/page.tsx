@@ -1,11 +1,28 @@
-import { ModuleViewer as Component } from "@/components/student/module-viewer";
+import { CourseLearningWorkspace } from "@/components/student/course-learning-workspace";
+import { Breadcrumbs, PageHeader } from "@/components/layout";
 
-export default function Page() {
+export default async function StudentCourseLearnPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  const courseId = parseInt(id, 10);
+
   return (
-    <Component
-      loading={false}
-      title="التعلّم داخل الدورة"
-      description="واجهة التعلّم داخل الدورة ضمن مساحة الطالب. المكوّن الحالي محفوظ؛ استكمال عرض السجلات والإجراءات يتطلب توصيل بيانات هذه الصفحة بالمصدر المعتمد."
-    />
+    <div className="space-y-6 font-sans">
+      <Breadcrumbs
+        items={[
+          { label: "الطالب", href: "/student" },
+          { label: "الدورات", href: "/student/courses" },
+          { label: "التعلّم داخل الدورة" },
+        ]}
+      />
+      <PageHeader
+        title="التعلّم التفاعلي داخل الدورة"
+        description="أكمل الدروس والأنشطة ليقوم محرك BKT وGemini بتحليل مستواك وتقديم المحتوى الأنسب لك."
+      />
+      <CourseLearningWorkspace courseId={courseId} />
+    </div>
   );
 }

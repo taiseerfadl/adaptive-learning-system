@@ -70,18 +70,18 @@ export async function GET(request: Request) {
     const ownerInfo = await resolveOwnerInfo(actor);
 
     // Build a precise WHERE clause per owner kind — no OR across owner types
-    let where: { institution_id: number; instructor_id?: undefined }
-              | { instructor_id: number; institution_id: null };
+    let where: { institutionId: number; instructorId?: undefined }
+              | { instructorId: number; institutionId: null };
 
     if (
       ownerInfo.kind === "institution" ||
       ownerInfo.kind === "instructor_institutional"
     ) {
-      where = { institution_id: ownerInfo.institutionId };
+      where = { institutionId: ownerInfo.institutionId };
     } else {
       where = {
-        instructor_id: ownerInfo.instructorUserId,
-        institution_id: null,
+        instructorId: ownerInfo.instructorUserId,
+        institutionId: null,
       };
     }
 

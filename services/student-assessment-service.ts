@@ -253,7 +253,7 @@ export async function startAttempt(
     const assessment = await prisma.assessment.findFirst({
         where: { id: assessmentId, is_published: true, deleted_at: null },
         include: {
-            course: { select: { institution_id: true, instructor_id: true } },
+            course: { select: { institutionId: true, instructorId: true } },
             assessmentQuestions: { orderBy: { order_index: "asc" } },
             randomRules: { orderBy: { id: "asc" } },
         },
@@ -269,8 +269,8 @@ export async function startAttempt(
 
     const enrollment = await prisma.courseEnrollment.findFirst({
         where: {
-            course_id: assessment.course_id,
-            student_id: studentUserId,
+            courseId: assessment.course_id,
+            studentId: studentUserId,
             status: "active",
         },
         select: { id: true },
@@ -373,7 +373,7 @@ export async function startAttempt(
     const slotPoints: number[] = [];
 
     const effectiveOwnerId =
-        assessment.course.institution_id ?? assessment.course.instructor_id;
+        assessment.course.institutionId ?? assessment.course.instructorId;
 
     for (const rule of assessment.randomRules) {
         const rows = await prisma.question.findMany({
@@ -391,7 +391,7 @@ export async function startAttempt(
                     some:
                         rule.concept_id !== null
                             ? { concept_id: rule.concept_id }
-                            : { concept: { course_id: assessment.course_id } },
+                            : { concept: { courseId: assessment.course_id } },
                 },
             },
             select: { id: true, type: true, current_version_id: true },
@@ -847,7 +847,7 @@ export async function submitAttempt(params: {
                                 select: {
                                     concept_id: true,
                                     is_primary: true,
-                                    concept: { select: { course_id: true } },
+                                    concept: { select: { courseId: true } },
                                 },
                             },
                         },
@@ -910,7 +910,7 @@ export async function submitAttempt(params: {
             : wrongAutoGraded({});
 
         const courseConcepts = aq.question.questionConcepts
-            .filter((qc) => qc.concept.course_id === attempt.assessment.course_id)
+            .filter((qc) => qc.concept.courseId === attempt.assessment.course_id)
             .map((qc) => ({
                 concept_id: qc.concept_id,
                 is_primary: qc.is_primary,
@@ -1169,11 +1169,11 @@ export async function listStudentAssessments(
     if (!student) throw new ForbiddenError("حساب الطالب غير مكتمل");
 
     const enrollments = await prisma.courseEnrollment.findMany({
-        where: { student_id: studentUserId, status: "active" },
-        select: { course_id: true },
+        where: { studentId: studentUserId, status: "active" },
+        select: { courseId: true },
     });
     const activeCourseIds = Array.from(
-        new Set(enrollments.map((e) => e.course_id)),
+        new Set(enrollments.map((e) => e.courseId)),
     );
     if (activeCourseIds.length === 0) return [];
 
@@ -1278,8 +1278,8 @@ export async function getStudentAssessment(
 
     const enrollment = await prisma.courseEnrollment.findFirst({
         where: {
-            course_id: assessment.course_id,
-            student_id: studentUserId,
+            courseId: assessment.course_id,
+            studentId: studentUserId,
             status: "active",
         },
         select: { id: true },

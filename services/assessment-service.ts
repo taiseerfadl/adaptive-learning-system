@@ -191,8 +191,8 @@ async function assertCourseOwnedByActor(
     select: {
       id: true,
       title: true,
-      institution_id: true,
-      instructor_id: true,
+      institutionId: true,
+      instructorId: true,
     },
   });
 
@@ -200,7 +200,7 @@ async function assertCourseOwnedByActor(
     throw new NotFoundError(COURSE_NOT_FOUND_MESSAGE);
   }
 
-  const courseOwnerId = course.institution_id ?? course.instructor_id;
+  const courseOwnerId = course.institutionId ?? course.instructorId;
   if (courseOwnerId !== effectiveOwnerId) {
     throw new NotFoundError(COURSE_NOT_FOUND_MESSAGE);
   }
@@ -216,10 +216,25 @@ async function assertLevelInCourse(
   if (levelId == null) return;
   const level = await tx.courseLevel.findUnique({
     where: { id: levelId },
-    select: { id: true, course_id: true },
+    select: { id: true, courseId: true },
   });
-  if (!level || level.course_id !== courseId) {
+  if (!level || level.courseId !== courseId) {
     throw new ValidationError("المستوى المحدد لا يتبع هذه الدورة");
+  }
+}
+
+async function assertLessonInCourse(
+  tx: DbClient,
+  lessonId: number | null | undefined,
+  courseId: number,
+): Promise<void> {
+  if (lessonId == null) return;
+  const lesson = await tx.lesson.findUnique({
+    where: { id: lessonId },
+    select: { id: true, level: { select: { courseId: true } } },
+  });
+  if (!lesson || lesson.level?.courseId !== courseId) {
+    throw new ValidationError("الدرس المحدد لا يتبع هذه الدورة");
   }
 }
 
@@ -265,7 +280,7 @@ async function validateRandomRuleConcepts(
   const concepts = await tx.concept.findMany({
     where: {
       id: { in: conceptIds },
-      course_id: courseId,
+      courseId: courseId,
     },
     select: { id: true },
   });
@@ -389,7 +404,7 @@ async function validatePublishReadiness(
           some:
             rule.conceptId !== null
               ? { concept_id: rule.conceptId }
-              : { concept: { course_id: courseId } },
+              : { concept: { courseId: courseId } },
         },
       },
       select: { id: true },
@@ -595,6 +610,7 @@ export async function createAssessment(
   return prisma.$transaction(async (tx) => {
     await assertCourseOwnedByActor(tx, data.courseId, effectiveOwnerId);
     await assertLevelInCourse(tx, data.levelId, data.courseId);
+    await assertLessonInCourse(tx, data.lessonId, data.courseId);
 
     const fixedQuestions = data.fixedQuestions ?? [];
     const randomRules = data.randomRules ?? [];
@@ -606,6 +622,7 @@ export async function createAssessment(
       data: {
         course_id: data.courseId,
         level_id: data.levelId ?? null,
+        lesson_id: data.lessonId ?? null,
         type: data.type,
         title: data.title,
         description: data.description ?? null,
@@ -687,8 +704,8 @@ export async function getAssessmentForAuthor(
       deleted_at: null,
       course: {
         OR: [
-          { institution_id: effectiveOwnerId },
-          { institution_id: null, instructor_id: effectiveOwnerId },
+          { institutionId: effectiveOwnerId },
+          { institutionId: null, instructorId: effectiveOwnerId },
         ],
       },
     },
@@ -726,8 +743,8 @@ export async function listAssessments(
   const where: Prisma.AssessmentWhereInput = {
     course: {
       OR: [
-        { institution_id: effectiveOwnerId },
-        { institution_id: null, instructor_id: effectiveOwnerId },
+        { institutionId: effectiveOwnerId },
+        { institutionId: null, instructorId: effectiveOwnerId },
       ],
     },
     ...(f.includeDeleted ? {} : { deleted_at: null }),
@@ -807,8 +824,8 @@ export async function updateAssessment(
         deleted_at: null,
         course: {
           OR: [
-            { institution_id: effectiveOwnerId },
-            { institution_id: null, instructor_id: effectiveOwnerId },
+            { institutionId: effectiveOwnerId },
+            { institutionId: null, instructorId: effectiveOwnerId },
           ],
         },
       },
@@ -872,6 +889,9 @@ export async function updateAssessment(
     // No attempts yet — full update allowed
     if (data.levelId !== undefined) {
       await assertLevelInCourse(tx, data.levelId, existing.course_id);
+    }
+    if (data.lessonId !== undefined) {
+      await assertLessonInCourse(tx, data.lessonId, existing.course_id);
     }
 
     const nextSelectionMode =
@@ -988,6 +1008,9 @@ export async function updateAssessment(
       where: { id: assessmentId },
       data: {
         ...(data.levelId !== undefined ? { level_id: data.levelId } : {}),
+        ...(data.lessonId !== undefined
+          ? { lesson_id: data.lessonId }
+          : {}),
         ...(data.type !== undefined ? { type: data.type } : {}),
         ...(data.title !== undefined ? { title: data.title } : {}),
         ...(data.description !== undefined
@@ -1061,8 +1084,8 @@ export async function softDeleteAssessment(
         deleted_at: null,
         course: {
           OR: [
-            { institution_id: effectiveOwnerId },
-            { institution_id: null, instructor_id: effectiveOwnerId },
+            { institutionId: effectiveOwnerId },
+            { institutionId: null, instructorId: effectiveOwnerId },
           ],
         },
       },

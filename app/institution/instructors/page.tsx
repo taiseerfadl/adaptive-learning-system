@@ -1,11 +1,10 @@
-import { InstructorCard as Component } from "@/components/institution/instructor-card";
+import { TrainersManager, InstitutionSectionNav } from "@/components/institution";
 
-export default function Page() {
+export default function InstitutionInstructorsPage() {
   return (
-    <Component
-      loading={false}
-      title="المدربون"
-      description="واجهة المدربون ضمن مساحة المؤسسة. المكوّن الحالي محفوظ؛ استكمال عرض السجلات والإجراءات يتطلب توصيل بيانات هذه الصفحة بالمصدر المعتمد."
-    />
+    <div className="space-y-6 font-sans">
+      <InstitutionSectionNav section="instructors" />
+      <TrainersManager />
+    </div>
   );
 }

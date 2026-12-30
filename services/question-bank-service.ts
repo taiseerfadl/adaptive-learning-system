@@ -209,12 +209,12 @@ async function validateConceptsForOwner(
     where: { id: { in: conceptIds } },
     select: {
       id: true,
-      course_id: true,
+      courseId: true,
       course: {
         select: {
           id: true,
-          institution_id: true,
-          instructor_id: true,
+          institutionId: true,
+          instructorId: true,
         },
       },
     },
@@ -227,11 +227,11 @@ async function validateConceptsForOwner(
   const courseIdByConceptId = new Map<number, number>();
   for (const concept of dbConcepts) {
     const courseOwnerId =
-      concept.course.institution_id ?? concept.course.instructor_id;
+      concept.course.institutionId ?? concept.course.instructorId;
     if (courseOwnerId !== effectiveOwnerId) {
       throw new NotFoundError(CONCEPT_NOT_FOUND_MESSAGE);
     }
-    courseIdByConceptId.set(concept.id, concept.course_id);
+    courseIdByConceptId.set(concept.id, concept.courseId);
   }
 
   const primaryCountByCourse = new Map<number, number>();
@@ -443,7 +443,7 @@ export async function listQuestions(
 
   if (f.courseId !== undefined) {
     andClauses.push({
-      questionConcepts: { some: { concept: { course_id: f.courseId } } },
+      questionConcepts: { some: { concept: { courseId: f.courseId } } },
     });
   }
 

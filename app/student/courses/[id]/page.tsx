@@ -1,11 +1,28 @@
-import { CourseList as Component } from "@/components/student/course-list";
+import { CourseLearningWorkspace } from "@/components/student/course-learning-workspace";
+import { Breadcrumbs, PageHeader } from "@/components/layout";
 
-export default function Page() {
+export default async function StudentCourseDetailsPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  const courseId = parseInt(id, 10);
+
   return (
-    <Component
-      loading={false}
-      title="تفاصيل الدورة"
-      description="واجهة تفاصيل الدورة ضمن مساحة الطالب. المكوّن الحالي محفوظ؛ استكمال عرض السجلات والإجراءات يتطلب توصيل بيانات هذه الصفحة بالمصدر المعتمد."
-    />
+    <div className="space-y-6 font-sans">
+      <Breadcrumbs
+        items={[
+          { label: "الطالب", href: "/student" },
+          { label: "الدورات", href: "/student/courses" },
+          { label: "مسار الدورة" },
+        ]}
+      />
+      <PageHeader
+        title="منهج الدورة والتعلّم التكيفي"
+        description="استعرض الوحدات والدروس، نفّذ الأنشطة والاختبارات، واحصل على توجيه تكيفي مستمر بعد كل درس."
+      />
+      <CourseLearningWorkspace courseId={courseId} />
+    </div>
   );
 }

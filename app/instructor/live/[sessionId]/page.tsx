@@ -1,11 +1,36 @@
-import { LiveSessionList as Component } from "@/components/live/live-session-list";
+"use client";
 
-export default function Page() {
+import { useAuth } from "@/hooks/use-auth";
+import { LiveRoomView } from "@/components/live/live-room-view";
+import { Loader2 } from "lucide-react";
+import { use } from "react";
+
+export default function InstructorLiveSessionPage({
+  params,
+}: {
+  params: Promise<{ sessionId: string }>;
+}) {
+  const { sessionId } = use(params);
+  const { user, loading } = useAuth();
+
+  if (loading || !user) {
+    return (
+      <div className="flex h-96 w-full items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  const parsedSessionId = parseInt(sessionId, 10);
+
   return (
-    <Component
-      loading={false}
-      title="تفاصيل الجلسة المباشرة"
-      description="واجهة تفاصيل الجلسة المباشرة ضمن مساحة المدرب. المكوّن الحالي محفوظ؛ استكمال عرض السجلات والإجراءات يتطلب توصيل بيانات هذه الصفحة بالمصدر المعتمد."
-    />
+    <div className="w-full">
+      <LiveRoomView
+        sessionId={parsedSessionId}
+        currentUserId={user.id}
+        currentUserRole="INSTRUCTOR"
+        baseRolePath="instructor"
+      />
+    </div>
   );
 }

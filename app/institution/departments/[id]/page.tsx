@@ -1,11 +1,14 @@
-import { DepartmentList as Component } from "@/components/institution/department-list";
+import { DepartmentList as Component, InstitutionSectionNav } from "@/components/institution";
 
 export default function Page() {
   return (
-    <Component
-      loading={false}
-      title="تفاصيل القسم"
-      description="واجهة تفاصيل القسم ضمن مساحة المؤسسة. المكوّن الحالي محفوظ؛ استكمال عرض السجلات والإجراءات يتطلب توصيل بيانات هذه الصفحة بالمصدر المعتمد."
-    />
+    <div className="space-y-6 font-sans">
+      <InstitutionSectionNav section="departments" />
+      <Component
+        loading={false}
+        title="تفاصيل القسم"
+        description="واجهة تفاصيل القسم ضمن مساحة المؤسسة. المكوّن الحالي محفوظ؛ استكمال عرض السجلات والإجراءات يتطلب توصيل بيانات هذه الصفحة بالمصدر المعتمد."
+      />
+    </div>
   );
 }
