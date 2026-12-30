@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/prisma";
+import { updateStudentConceptMasteries } from "@/services/adaptive-service";
 import { GradingStatus, Prisma } from "@/generated/prisma/client";
 import {
     ForbiddenError,
@@ -997,6 +998,18 @@ export async function submitAttempt(params: {
             courseConcepts: item.courseConcepts,
         })),
     );
+
+    // Update BKT concept masteries for graded (non-essay-pending) answers,
+    // using each question's primary concept in the assessment's course.
+    const masteryObservations = conceptOutcomes.filter(
+        (c) => c.isCorrect !== null,
+    );
+    if (masteryObservations.length > 0) {
+        await updateStudentConceptMasteries(attempt.student_id, masteryObservations.map((c) => ({
+            conceptId: c.conceptId,
+            isCorrect: c.isCorrect === true,
+        })));
+    }
 
     return {
         attemptId: attempt.id,
