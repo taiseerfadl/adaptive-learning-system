@@ -12,6 +12,7 @@ import {
   type EssayAIProvider,
 } from "@/lib/ai/essay-ai-provider";
 import { ATTEMPT_STATUS } from "@/services/student-assessment-service";
+import { updateStudentConceptMasteries } from "@/services/adaptive-service";
 import { z } from "zod";
 
 export const CONFIDENCE_THRESHOLD = 0.7;
@@ -60,6 +61,39 @@ function round2(value: number): number {
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
+}
+
+/**
+ * After an essay answer is graded (AI or instructor), update BKT mastery
+ * using the question's primary concept in the assessment's course.
+ * Guarded so the same answer is never counted twice.
+ */
+async function updateMasteryForGradedEssay(
+  studentAnswerId: number,
+): Promise<void> {
+  const sa = await prisma.studentAnswer.findUnique({
+    where: { id: studentAnswerId },
+    select: {
+      is_correct: true,
+      attempt: { select: { student_id: true, assessment: { select: { course_id: true } } } },
+      attemptQuestion: { select: { question_id: true } },
+    },
+  });
+  if (!sa || sa.is_correct === null) return;
+
+  const concept = await prisma.questionConcept.findFirst({
+    where: {
+      question_id: sa.attemptQuestion.question_id,
+      concept: { courseId: sa.attempt.assessment.course_id },
+    },
+    orderBy: { is_primary: "desc" },
+    select: { concept_id: true },
+  });
+  if (!concept) return;
+
+  await updateStudentConceptMasteries(sa.attempt.student_id, [
+    { conceptId: concept.concept_id, isCorrect: sa.is_correct },
+  ]);
 }
 
 async function resolveOwnerIdForUser(userId: number): Promise<number> {
@@ -235,10 +269,12 @@ export async function gradeEssayWithAI(
           id: true,
           attempt_id: true,
           submitted_answer: true,
+          is_correct: true,
           attempt: {
             select: {
               assessment: {
                 select: {
+                  course_id: true,
                   course: {
                     select: { institutionId: true, instructorId: true },
                   },
@@ -453,6 +489,10 @@ export async function gradeEssayWithAI(
     }
   });
 
+  if (!needsReview && eg.studentAnswer.is_correct === null) {
+    await updateMasteryForGradedEssay(eg.studentAnswer.id);
+  }
+
   const attemptSummary = await recalculateAttemptGrading(
     eg.studentAnswer.attempt_id,
   );
@@ -490,6 +530,7 @@ export async function reviewEssayGrading(
         select: {
           id: true,
           attempt_id: true,
+          is_correct: true,
           attempt: {
             select: {
               assessment: {
@@ -548,6 +589,10 @@ export async function reviewEssayGrading(
       },
     });
   });
+
+  if (eg.studentAnswer.is_correct === null) {
+    await updateMasteryForGradedEssay(eg.studentAnswer.id);
+  }
 
   const attemptSummary = await recalculateAttemptGrading(
     eg.studentAnswer.attempt_id,
