@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/prisma";
+import type { Assessment } from "@/generated/prisma/client";
 
 export async function listInstructorCourses(instructorId: number) {
   const courses = await prisma.course.findMany({
@@ -130,6 +131,34 @@ export async function addLearningMaterial(data: {
   });
 }
 
+// أنواع التقييمات المعتمدة، ومقابلة الأنواع القديمة لها
+const ASSESSMENT_TYPES = ["placement_test", "short_quiz", "exam", "adaptive_test"];
+const LEGACY_ASSESSMENT_TYPES: Record<string, string> = {
+  PLACEMENT: "placement_test",
+  LESSON_QUIZ: "short_quiz",
+  LEVEL_FINAL: "exam",
+  PRACTICE: "short_quiz",
+  REMEDIAL: "adaptive_test",
+};
+
+// تحويل أسماء أعمدة قاعدة البيانات إلى الأسماء التي تستخدمها الواجهة
+function toAssessmentDto(a: Assessment) {
+  return {
+    id: a.id,
+    courseId: a.course_id,
+    levelId: a.level_id,
+    lessonId: a.lesson_id,
+    type: a.type,
+    title: a.title,
+    description: a.description,
+    passingScore: a.passing_score,
+    timeLimitMinutes: a.time_limit_minutes,
+    maxAttempts: a.max_attempts,
+    isPublished: a.is_published,
+    createdAt: a.created_at,
+  };
+}
+
 export async function createAssessmentWithOptionalLesson(data: {
   courseId: number;
   levelId?: number | null;
@@ -141,22 +170,31 @@ export async function createAssessmentWithOptionalLesson(data: {
   timeLimitMinutes?: number;
   maxAttempts?: number;
 }) {
-  return prisma.assessment.create({
+  const type = LEGACY_ASSESSMENT_TYPES[data.type] ?? data.type;
+  if (!ASSESSMENT_TYPES.includes(type)) {
+    throw new Error("INVALID_ASSESSMENT_TYPE");
+  }
+
+  const assessment = await prisma.assessment.create({
     data: {
-      courseId: data.courseId,
-      levelId: data.levelId ?? null,
-      lessonId: data.lessonId ?? null,
-      type: data.type,
+      course_id: data.courseId,
+      level_id: data.levelId ?? null,
+      lesson_id: data.lessonId ?? null,
+      type,
       title: data.title,
       description: data.description ?? null,
-      passingScore: data.passingScore ?? 0.7,
-      timeLimitMinutes: data.timeLimitMinutes ?? 30,
-      maxAttempts: data.maxAttempts ?? 3,
+      passing_score: data.passingScore ?? 0.7,
+      time_limit_minutes: data.timeLimitMinutes ?? 30,
+      max_attempts: data.maxAttempts ?? 3,
     },
   });
+
+  return toAssessmentDto(assessment);
 }
 
-export async function addQuestionToAssessment(data: {
+// TODO: يجب أن تمر إضافة السؤال عبر خدمة بنك الأسئلة
+// (questions + question_versions + question_answer_keys + assessment_questions)
+export async function addQuestionToAssessment(_data: {
   assessmentId: number;
   conceptId?: number | null;
   questionType: "MCQ" | "TRUE_FALSE" | "SHORT_ANSWER";
@@ -168,60 +206,39 @@ export async function addQuestionToAssessment(data: {
   difficulty?: string;
   orderIndex?: number;
   options?: Array<{ optionText: string; isCorrect: boolean }>;
-}) {
-  const existingCount = await prisma.question.count({
-    where: { assessmentId: data.assessmentId },
-  });
-
-  return prisma.$transaction(async (tx) => {
-    const question = await tx.question.create({
-      data: {
-        assessmentId: data.assessmentId,
-        conceptId: data.conceptId ?? null,
-        questionType: data.questionType,
-        questionText: data.questionText,
-        codeSnippet: data.codeSnippet ?? null,
-        expectedAnswer: data.expectedAnswer ?? null,
-        explanation: data.explanation ?? null,
-        points: data.points ?? 1,
-        difficulty: data.difficulty ?? "medium",
-        orderIndex: data.orderIndex ?? existingCount + 1,
-      },
-    });
-
-    if (data.questionType !== "SHORT_ANSWER" && data.options?.length) {
-      await tx.questionOption.createMany({
-        data: data.options.map((opt, idx) => ({
-          questionId: question.id,
-          optionText: opt.optionText,
-          isCorrect: opt.isCorrect,
-          orderIndex: idx + 1,
-        })),
-      });
-    }
-
-    return tx.question.findUnique({
-      where: { id: question.id },
-      include: { options: true },
-    });
-  });
+}): Promise<never> {
+  throw new Error("USE_QUESTION_BANK");
 }
 
 export async function listInstructorAssessments(instructorId: number) {
-  return prisma.assessment.findMany({
+  const assessments = await prisma.assessment.findMany({
     where: {
+      deleted_at: null,
       course: {
         OR: [{ instructorId }, { batches: { some: { instructorId } } }],
       },
     },
     include: {
       course: { select: { id: true, title: true } },
-      level: { select: { id: true, title: true } },
+      courseLevel: { select: { id: true, title: true } },
       lesson: { select: { id: true, title: true } },
-      _count: { select: { questions: true, attempts: true } },
+      _count: {
+        select: { assessmentQuestions: true, assessmentAttempts: true },
+      },
     },
-    orderBy: { createdAt: "desc" },
+    orderBy: { created_at: "desc" },
   });
+
+  return assessments.map((a) => ({
+    ...toAssessmentDto(a),
+    course: a.course,
+    level: a.courseLevel,
+    lesson: a.lesson,
+    _count: {
+      questions: a._count.assessmentQuestions,
+      attempts: a._count.assessmentAttempts,
+    },
+  }));
 }
 
 export async function getInstructorStudentsOverview(instructorId: number) {
@@ -285,12 +302,11 @@ export async function getInstructorStudentsOverview(instructorId: number) {
   });
 }
 
+// لا يوجد تعليق على مستوى المحاولة في المخطط الجديد:
+// تعليق المدرب يحفظ لكل إجابة مقالية في essay_gradings.instructor_feedback
 export async function gradeAttemptWithFeedback(
-  attemptId: number,
-  feedback: string,
-) {
-  return prisma.assessmentAttempt.update({
-    where: { id: attemptId },
-    data: { instructorFeedback: feedback },
-  });
+  _attemptId: number,
+  _feedback: string,
+): Promise<never> {
+  throw new Error("USE_ESSAY_GRADING");
 }
