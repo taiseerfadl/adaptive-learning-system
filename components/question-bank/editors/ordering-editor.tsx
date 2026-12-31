@@ -9,6 +9,7 @@ import {
 } from "react-hook-form";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { Button, Input } from "@/components/ui";
+import { randomId } from "@/lib/random-id";
 import type { QuestionFormValues } from "@/components/question-bank/question-form";
 
 interface OrderingEditorProps {
@@ -30,7 +31,7 @@ export function OrderingEditor({
 
   const handleAddItem = () => {
     if (fields.length >= 15) return;
-    append({ id: crypto.randomUUID(), label: "" });
+    append({ id: randomId(), label: "" });
   };
 
   const handleRemoveItem = (index: number) => {

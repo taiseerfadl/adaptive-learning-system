@@ -10,6 +10,7 @@ import {
   type UseFormWatch,
 } from "react-hook-form";
 import { Button, Checkbox, Input } from "@/components/ui";
+import { randomId } from "@/lib/random-id";
 import type { QuestionFormValues } from "@/components/question-bank/question-form";
 
 interface MultipleChoiceEditorProps {
@@ -38,7 +39,7 @@ export function MultipleChoiceEditor({
 
   const handleAddOption = () => {
     if (fields.length >= 8) return;
-    append({ id: crypto.randomUUID(), label: "" });
+    append({ id: randomId(), label: "" });
   };
 
   const handleRemoveOption = (index: number) => {

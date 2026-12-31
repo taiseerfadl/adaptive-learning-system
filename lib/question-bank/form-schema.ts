@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { extractUniqueBlankIndices } from "@/components/question-bank/editors/fill-blank-editor";
+import { randomId } from "@/lib/random-id";
 import {
   bloomLevelSchema,
   createQuestionInputSchema,
@@ -524,23 +525,23 @@ export function createDefaultFormValues(): QuestionFormValues {
     isActive: true,
     explanation: "",
     options: [
-      { id: crypto.randomUUID(), label: "" },
-      { id: crypto.randomUUID(), label: "" },
+      { id: randomId(), label: "" },
+      { id: randomId(), label: "" },
     ],
     correctOptionId: "",
     shuffleable: false,
     trueFalseCorrect: null,
     orderingItems: [
-      { id: crypto.randomUUID(), label: "" },
-      { id: crypto.randomUUID(), label: "" },
+      { id: randomId(), label: "" },
+      { id: randomId(), label: "" },
     ],
     matchingLeftItems: [
-      { id: crypto.randomUUID(), label: "" },
-      { id: crypto.randomUUID(), label: "" },
+      { id: randomId(), label: "" },
+      { id: randomId(), label: "" },
     ],
     matchingRightItems: [
-      { id: crypto.randomUUID(), label: "" },
-      { id: crypto.randomUUID(), label: "" },
+      { id: randomId(), label: "" },
+      { id: randomId(), label: "" },
     ],
     matchingPairs: {},
     fillBlankTemplate: "",

@@ -18,6 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui";
+import { randomId } from "@/lib/random-id";
 import type { QuestionFormValues } from "@/components/question-bank/question-form";
 
 interface MatchingEditorProps {
@@ -61,12 +62,12 @@ export function MatchingEditor({
 
   const handleAddLeft = () => {
     if (leftFields.length >= 15) return;
-    appendLeft({ id: crypto.randomUUID(), label: "" });
+    appendLeft({ id: randomId(), label: "" });
   };
 
   const handleAddRight = () => {
     if (rightFields.length >= 15) return;
-    appendRight({ id: crypto.randomUUID(), label: "" });
+    appendRight({ id: randomId(), label: "" });
   };
 
   const handleRemoveLeft = (index: number) => {
