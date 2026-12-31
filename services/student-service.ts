@@ -155,14 +155,14 @@ export async function getStudentDashboardData(
 
   // 4. Fetch Assessments and Attempts
   const attempts = await prisma.assessmentAttempt.findMany({
-    where: { studentId },
+    where: { student_id: studentId },
     include: { assessment: true },
-    orderBy: { startedAt: "desc" },
+    orderBy: { started_at: "desc" },
   });
   const completedAssessmentIds = new Set(
-    attempts.filter((a) => a.passed).map((a) => a.assessmentId),
+    attempts.filter((a) => a.passed).map((a) => a.assessment_id),
   );
-  const attemptedAssessmentIds = new Set(attempts.map((a) => a.assessmentId));
+  const attemptedAssessmentIds = new Set(attempts.map((a) => a.assessment_id));
 
   // Compute Overall Stats
   const totalCourses = enrollments.length;
@@ -294,19 +294,21 @@ export async function getStudentDashboardData(
   const enrolledCourseIds = enrollments.map((e) => e.courseId);
   const assessments = await prisma.assessment.findMany({
     where: {
-      courseId: { in: enrolledCourseIds },
+      course_id: { in: enrolledCourseIds },
+      is_published: true,
+      deleted_at: null,
     },
     include: {
       course: { select: { title: true } },
     },
     take: 5,
-    orderBy: { createdAt: "desc" },
+    orderBy: { created_at: "desc" },
   });
 
   const upcomingAssessments: StudentAssessmentItem[] = assessments.map((a) => {
     const isCompleted = completedAssessmentIds.has(a.id);
     const isAttempted = attemptedAssessmentIds.has(a.id);
-    const lastAttempt = attempts.find((att) => att.assessmentId === a.id);
+    const lastAttempt = attempts.find((att) => att.assessment_id === a.id);
 
     let status: StudentAssessmentItem["status"] = "available";
     let statusArabic = "متاح للاختبار";
@@ -320,9 +322,9 @@ export async function getStudentDashboardData(
     }
 
     const typeArabic =
-      a.type === "PLACEMENT"
+      a.type === "placement_test"
         ? "اختبار تحديد المستوى"
-        : a.type === "LEVEL_FINAL"
+        : a.type === "exam"
           ? "اختبار ختام المستوى"
           : "اختبار تدريبي";
 
@@ -332,7 +334,7 @@ export async function getStudentDashboardData(
       courseTitle: a.course.title,
       type: a.type,
       typeArabic,
-      durationMinutes: a.timeLimitMinutes ?? 20,
+      durationMinutes: a.time_limit_minutes ?? 20,
       status,
       statusArabic,
       score: lastAttempt ? Math.round(lastAttempt.score * 100) : null,
