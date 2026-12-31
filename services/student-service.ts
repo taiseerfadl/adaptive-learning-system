@@ -470,32 +470,34 @@ export async function getStudentCourseCurriculum(
               materials: { orderBy: { orderIndex: "asc" } },
               concepts: true,
               assessments: {
+                where: { is_published: true, deleted_at: null },
                 select: {
                   id: true,
                   title: true,
                   type: true,
-                  passingScore: true,
-                  timeLimitMinutes: true,
-                  maxAttempts: true,
-                  _count: { select: { questions: true } },
+                  passing_score: true,
+                  time_limit_minutes: true,
+                  max_attempts: true,
+                  _count: { select: { assessmentQuestions: true } },
                 },
               },
             },
           },
           assessments: {
+            where: { is_published: true, deleted_at: null },
             select: {
               id: true,
               title: true,
               type: true,
-              passingScore: true,
-              timeLimitMinutes: true,
+              passing_score: true,
+              time_limit_minutes: true,
             },
           },
         },
       },
       assessments: {
-        where: { type: "PLACEMENT" },
-        select: { id: true, title: true, type: true, timeLimitMinutes: true },
+        where: { type: "placement_test", is_published: true, deleted_at: null },
+        select: { id: true, title: true, type: true, time_limit_minutes: true },
       },
     },
   });
@@ -605,19 +607,31 @@ export async function getStudentAssessmentDetails(
   studentId: number,
   assessmentId: number,
 ) {
-  const assessment = await prisma.assessment.findUnique({
-    where: { id: assessmentId },
+  const assessment = await prisma.assessment.findFirst({
+    where: { id: assessmentId, is_published: true, deleted_at: null },
     include: {
       course: { select: { id: true, title: true } },
-      level: { select: { id: true, title: true, levelNumber: true } },
+      courseLevel: { select: { id: true, title: true, levelNumber: true } },
       lesson: { select: { id: true, title: true } },
-      questions: {
-        orderBy: { orderIndex: "asc" },
+      assessmentQuestions: {
+        orderBy: { order_index: "asc" },
         include: {
-          concept: { select: { id: true, name: true } },
-          options: {
-            orderBy: { orderIndex: "asc" },
-            select: { id: true, optionText: true, orderIndex: true },
+          question: {
+            include: {
+              currentVersion: {
+                select: {
+                  id: true,
+                  version_number: true,
+                  prompt: true,
+                  display_data: true,
+                },
+              },
+              questionConcepts: {
+                include: {
+                  concept: { select: { id: true, name: true } },
+                },
+              },
+            },
           },
         },
       },
@@ -627,8 +641,8 @@ export async function getStudentAssessmentDetails(
   if (!assessment) return null;
 
   const previousAttempts = await prisma.assessmentAttempt.findMany({
-    where: { studentId, assessmentId },
-    orderBy: { attemptNumber: "desc" },
+    where: { student_id: studentId, assessment_id: assessmentId },
+    orderBy: { attempt_number: "desc" },
   });
 
   return {
@@ -636,7 +650,7 @@ export async function getStudentAssessmentDetails(
     attemptsUsed: previousAttempts.length,
     remainingAttempts: Math.max(
       0,
-      assessment.maxAttempts - previousAttempts.length,
+      (assessment.max_attempts ?? 999) - previousAttempts.length,
     ),
     previousAttempts,
   };
