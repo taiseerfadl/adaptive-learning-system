@@ -17,7 +17,7 @@ export async function GET() {
     const [student, enrollments, attempts, masteries, certificates] = await Promise.all([
       prisma.student.findUnique({ where: { userId: studentId } }),
       prisma.courseEnrollment.findMany({ where: { studentId }, orderBy: { enrolledAt: "asc" } }),
-      prisma.assessmentAttempt.findMany({ where: { studentId }, orderBy: { startedAt: "asc" } }),
+      prisma.assessmentAttempt.findMany({ where: { student_id: studentId }, orderBy: { started_at: "asc" } }),
       prisma.studentConceptMastery.findMany({ where: { studentId } }),
       prisma.certificate.findMany({ where: { studentId }, orderBy: { issuedAt: "asc" } }),
     ]);
@@ -56,7 +56,7 @@ export async function GET() {
         title: "التفوق في التقييمات",
         description: "تحقيق درجة 90% فأعلى في أحد التقييمات الأكاديمية.",
         category: "perfection",
-        unlockedAt: (highScoreAttempt.completedAt ?? highScoreAttempt.startedAt).toISOString(),
+        unlockedAt: (highScoreAttempt.completed_at ?? highScoreAttempt.started_at).toISOString(),
         points: 150,
         iconCode: "verified",
       });
