@@ -46,6 +46,7 @@ export function StudentCourseCatalog() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [message, setMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Registration Request Modal
   const [selectedCourseForReg, setSelectedCourseForReg] = useState<CourseItem | null>(null);
@@ -124,8 +125,15 @@ export function StudentCourseCatalog() {
           batchId: "",
           notes: "",
         });
-        setMessage("تم إرسال طلب تسجيلك في الدورة إلى إدارة المؤسسة بنجاح! سيتم التواصل معك قريباً.");
+        setErrorMessage(null);
+        setMessage(
+          data.message ||
+            "تم إرسال طلب تسجيلك في الدورة إلى إدارة المؤسسة بنجاح! سيتم التواصل معك قريباً.",
+        );
         setTimeout(() => setMessage(null), 5000);
+      } else {
+        setErrorMessage(data.message || "تعذر إتمام التسجيل في الدورة");
+        setTimeout(() => setErrorMessage(null), 5000);
       }
     } catch (err) {
       console.error("Send registration error:", err);
@@ -174,6 +182,13 @@ export function StudentCourseCatalog() {
         <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-4 text-emerald-800 text-sm font-bold flex items-center gap-2 shadow-sm">
           <CheckCircle className="h-5 w-5 text-emerald-600 shrink-0" />
           <span>{message}</span>
+        </div>
+      )}
+
+      {errorMessage && (
+        <div className="rounded-xl bg-red-50 border border-red-200 p-4 text-red-800 text-sm font-bold flex items-center gap-2 shadow-sm">
+          <AlertCircle className="h-5 w-5 text-red-600 shrink-0" />
+          <span>{errorMessage}</span>
         </div>
       )}
 

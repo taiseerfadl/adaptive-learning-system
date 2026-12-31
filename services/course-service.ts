@@ -272,11 +272,47 @@ export async function submitRegistrationRequest(data: {
 }) {
   const course = await prisma.course.findUnique({
     where: { id: data.courseId },
-    select: { institutionId: true },
+    select: {
+      id: true,
+      institutionId: true,
+      priceType: true,
+      price: true,
+    },
   });
 
-  if (!course || !course.institutionId) {
-    throw new Error("Course not found or has no institution associated.");
+  if (!course) {
+    throw new Error("Course not found.");
+  }
+
+  // Independent instructor course (no institution): enroll student directly
+  if (!course.institutionId) {
+    if (!data.studentId) {
+      throw new Error("STUDENT_AUTH_REQUIRED");
+    }
+
+    const existing = await prisma.courseEnrollment.findFirst({
+      where: {
+        studentId: data.studentId,
+        courseId: data.courseId,
+      },
+    });
+    if (existing) {
+      return { mode: "already_enrolled" as const, enrollment: existing };
+    }
+
+    const isFree = course.priceType === "free" || Number(course.price) <= 0;
+    const enrollment = await prisma.courseEnrollment.create({
+      data: {
+        studentId: data.studentId,
+        courseId: data.courseId,
+        institutionId: null,
+        batchId: data.batchId || null,
+        status: "active",
+        paymentStatus: isFree ? "paid" : "pending",
+      },
+    });
+
+    return { mode: "enrolled" as const, enrollment };
   }
 
   const request = await prisma.courseRegistrationRequest.create({
@@ -304,7 +340,7 @@ export async function submitRegistrationRequest(data: {
     },
   });
 
-  return request;
+  return { mode: "request" as const, request };
 }
 
 export async function enrollStudentInCourse(params: {
