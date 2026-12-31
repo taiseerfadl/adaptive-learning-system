@@ -279,7 +279,7 @@ export async function processLessonCompletionAdaptive(
       },
       concepts: true,
       assessments: {
-        select: { id: true, passingScore: true },
+        select: { id: true },
       },
     },
   });
@@ -313,25 +313,27 @@ export async function processLessonCompletionAdaptive(
     lessonAssessmentIds.length > 0
       ? await prisma.assessmentAttempt.findMany({
           where: {
-            studentId,
-            assessmentId: { in: lessonAssessmentIds },
+            student_id: studentId,
+            assessment_id: { in: lessonAssessmentIds },
+            graded_at: { not: null },
           },
           include: {
-            responses: {
-              include: {
-                question: {
-                  select: { questionText: true, conceptId: true },
+            studentAnswers: {
+              select: {
+                is_correct: true,
+                attemptQuestion: {
+                  select: { questionVersion: { select: { prompt: true } } },
                 },
               },
             },
           },
-          orderBy: { startedAt: "desc" },
+          orderBy: { started_at: "desc" },
         })
       : [];
 
   const latestAttempt = lessonAttempts[0] ?? null;
   const lessonScorePercentage = latestAttempt
-    ? Math.round(latestAttempt.score * 100)
+    ? Math.round(Number(latestAttempt.score_percent ?? 0))
     : existingLessonProgress?.lastScore !== null &&
         existingLessonProgress?.lastScore !== undefined
       ? Math.round(existingLessonProgress.lastScore * 100)
@@ -430,9 +432,11 @@ export async function processLessonCompletionAdaptive(
 
   const repeatedMistakes: string[] = [];
   for (const att of lessonAttempts.slice(0, 2)) {
-    for (const resp of att.responses) {
-      if (!resp.isCorrect && resp.question?.questionText) {
-        repeatedMistakes.push(resp.question.questionText.slice(0, 120));
+    for (const resp of att.studentAnswers) {
+      if (resp.is_correct === false) {
+        repeatedMistakes.push(
+          resp.attemptQuestion.questionVersion.prompt.slice(0, 120),
+        );
       }
     }
   }
