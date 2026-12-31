@@ -909,13 +909,13 @@ export async function getStudentLearningJourney(
     }),
     prisma.assessmentAttempt.findMany({
       where: {
-        studentId,
-        ...(courseId ? { assessment: { courseId } } : {}),
+        student_id: studentId,
+        ...(courseId ? { assessment: { course_id: courseId } } : {}),
       },
       include: {
-        assessment: { select: { id: true, title: true, type: true, courseId: true } },
+        assessment: { select: { id: true, title: true, type: true, course_id: true } },
       },
-      orderBy: { startedAt: "desc" },
+      orderBy: { started_at: "desc" },
     }),
     prisma.adaptiveLearningEvent.findMany({
       where: { studentId, ...(courseId ? { courseId } : {}) },
