@@ -170,8 +170,9 @@ export async function runCourseKMeansClustering(courseId: number) {
     }),
     prisma.assessmentAttempt.findMany({
       where: {
-        studentId: { in: studentIds },
-        assessment: { courseId },
+        student_id: { in: studentIds },
+        assessment: { course_id: courseId },
+        graded_at: { not: null },
       },
     }),
     prisma.studentCourseProgress.findMany({
@@ -189,10 +190,10 @@ export async function runCourseKMeansClustering(courseId: number) {
         ? sMasteries.reduce((sum, m) => sum + m.pKnown, 0) / sMasteries.length
         : 0.15;
 
-    const sAttempts = attempts.filter((a) => a.studentId === enr.studentId);
+    const sAttempts = attempts.filter((a) => a.student_id === enr.studentId);
     const avgScore =
       sAttempts.length > 0
-        ? sAttempts.reduce((sum, a) => sum + a.score, 0) / sAttempts.length
+        ? sAttempts.reduce((sum, a) => sum + Number(a.score_percent ?? 0), 0) / sAttempts.length / 100
         : 0;
 
     const prog = progresses.find((p) => p.studentId === enr.studentId);
