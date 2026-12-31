@@ -564,9 +564,21 @@ export async function getStudentCourseCurriculum(
     enrollment,
     courseProgress,
     cluster,
-    placementAssessments: course.assessments,
+    placementAssessments: course.assessments.map((a) => ({
+      id: a.id,
+      title: a.title,
+      type: a.type,
+      timeLimitMinutes: a.time_limit_minutes,
+    })),
     levels: course.levels.map((lvl) => ({
       ...lvl,
+      assessments: lvl.assessments.map((a) => ({
+        id: a.id,
+        title: a.title,
+        type: a.type,
+        passingScore: a.passing_score,
+        timeLimitMinutes: a.time_limit_minutes,
+      })),
       lessons: lvl.lessons.map((lesson) => {
         const lp = lessonProgressMap.get(lesson.id);
         const ev = latestEventByLesson.get(lesson.id);
@@ -580,6 +592,15 @@ export async function getStudentCourseCurriculum(
         }
         return {
           ...lesson,
+          assessments: lesson.assessments.map((a) => ({
+            id: a.id,
+            title: a.title,
+            type: a.type,
+            passingScore: a.passing_score,
+            timeLimitMinutes: a.time_limit_minutes,
+            maxAttempts: a.max_attempts,
+            _count: { questions: a._count.assessmentQuestions },
+          })),
           progress: lp ?? null,
           concepts: lesson.concepts.map((c) => ({
             ...c,
