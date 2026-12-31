@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db/prisma";
 import { updateStudentConceptMasteries } from "@/services/adaptive-service";
+import { applyAssessmentOutcome } from "@/services/assessment-outcome-service";
 import { GradingStatus, Prisma } from "@/generated/prisma/client";
 import {
     ForbiddenError,
@@ -1009,6 +1010,14 @@ export async function submitAttempt(params: {
             conceptId: c.conceptId,
             isCorrect: c.isCorrect === true,
         })));
+    }
+
+    if (!hasPendingEssay) {
+        try {
+            await applyAssessmentOutcome(attempt.id);
+        } catch (error) {
+            console.error("Failed to apply assessment outcome:", error);
+        }
     }
 
     return {

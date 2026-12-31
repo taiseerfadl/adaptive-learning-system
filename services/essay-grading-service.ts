@@ -13,6 +13,7 @@ import {
 } from "@/lib/ai/essay-ai-provider";
 import { ATTEMPT_STATUS } from "@/services/student-assessment-service";
 import { updateStudentConceptMasteries } from "@/services/adaptive-service";
+import { applyAssessmentOutcome } from "@/services/assessment-outcome-service";
 import { z } from "zod";
 
 export const CONFIDENCE_THRESHOLD = 0.7;
@@ -230,6 +231,7 @@ export async function recalculateAttemptGrading(attemptId: number): Promise<{
     };
   }
 
+  const justFinishedGrading = attempt.status !== ATTEMPT_STATUS.GRADED;
   const passed = scorePercent >= attempt.assessment.passing_score * 100;
   await prisma.assessmentAttempt.update({
     where: { id: attemptId },
@@ -241,6 +243,14 @@ export async function recalculateAttemptGrading(attemptId: number): Promise<{
       graded_at: new Date(),
     },
   });
+
+  if (justFinishedGrading) {
+    try {
+      await applyAssessmentOutcome(attemptId);
+    } catch (error) {
+      console.error("Failed to apply assessment outcome:", error);
+    }
+  }
 
   return {
     status: ATTEMPT_STATUS.GRADED,
