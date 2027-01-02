@@ -92,6 +92,7 @@ interface SubmitQuestionOutcome {
   isCorrect: boolean | null;
   pointsEarned: number;
   maxPoints: number;
+  feedback?: string | null;
 }
 
 interface ConceptOutcome {
@@ -707,6 +708,29 @@ export function AssessmentRunner({ assessmentId }: AssessmentRunnerProps) {
                     </Badge>
                   ))}
                 </div>
+                {result.questions.some(
+                  (q) => q.feedback && q.feedback.trim().length > 0,
+                ) && (
+                  <div className="space-y-2 pt-2">
+                    {result.questions.map((q, idx) =>
+                      q.feedback && q.feedback.trim().length > 0 ? (
+                        <div
+                          key={`feedback-${q.attemptQuestionId}`}
+                          className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-secondary)] p-3 text-sm"
+                        >
+                          <p className="mb-1 text-xs font-semibold text-muted-foreground">
+                            {t(
+                              "studentAssessments.questionFeedbackLabel",
+                              { index: idx + 1 },
+                              `ملاحظات السؤال ${idx + 1}:`,
+                            )}
+                          </p>
+                          <p className="whitespace-pre-wrap">{q.feedback}</p>
+                        </div>
+                      ) : null,
+                    )}
+                  </div>
+                )}
               </div>
             )}
 

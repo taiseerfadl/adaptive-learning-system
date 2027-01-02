@@ -32,7 +32,7 @@ export async function POST(request: NextRequest) {
       : undefined;
 
     if (!course.institutionId) {
-      const sessionStudentId = await getSessionStudentId(false);
+      const sessionStudentId = await getSessionStudentId();
       if (!sessionStudentId) {
         return NextResponse.json(
           { success: false, message: "يجب تسجيل الدخول كطالب للتسجيل في هذه الدورة." },

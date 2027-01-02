@@ -515,6 +515,7 @@ export interface SubmitQuestionOutcome {
     isCorrect: boolean | null;
     pointsEarned: number;
     maxPoints: number;
+    feedback?: string | null;
 }
 
 export interface ConceptOutcome {
@@ -1382,6 +1383,12 @@ export async function getAttemptResult(
                             grading_status: true,
                             is_correct: true,
                             points_earned: true,
+                            essayGrading: {
+                                select: {
+                                    ai_feedback: true,
+                                    instructor_feedback: true,
+                                },
+                            },
                         },
                     },
                 },
@@ -1398,17 +1405,29 @@ export async function getAttemptResult(
     }
 
     const questions: SubmitQuestionOutcome[] = attempt.attemptQuestions.map(
-        (aq) => ({
-            attemptQuestionId: aq.id,
-            questionId: aq.question_id,
-            gradingStatus:
-                aq.studentAnswer?.grading_status ?? GradingStatus.AUTO_GRADED,
-            isCorrect: aq.studentAnswer ? aq.studentAnswer.is_correct : false,
-            pointsEarned: aq.studentAnswer
-                ? Number(aq.studentAnswer.points_earned)
-                : 0,
-            maxPoints: Number(aq.points),
-        }),
+        (aq) => {
+            const gradingStatus =
+                aq.studentAnswer?.grading_status ?? GradingStatus.AUTO_GRADED;
+            const essayGrading = aq.studentAnswer?.essayGrading;
+            const feedback =
+                gradingStatus === GradingStatus.INSTRUCTOR_REVIEWED
+                    ? (essayGrading?.instructor_feedback ?? null)
+                    : gradingStatus === GradingStatus.AI_GRADED
+                      ? (essayGrading?.ai_feedback ?? null)
+                      : null;
+
+            return {
+                attemptQuestionId: aq.id,
+                questionId: aq.question_id,
+                gradingStatus,
+                isCorrect: aq.studentAnswer ? aq.studentAnswer.is_correct : false,
+                pointsEarned: aq.studentAnswer
+                    ? Number(aq.studentAnswer.points_earned)
+                    : 0,
+                maxPoints: Number(aq.points),
+                feedback,
+            };
+        },
     );
 
     const hasPendingEssay = questions.some(

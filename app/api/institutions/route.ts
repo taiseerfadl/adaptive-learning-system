@@ -8,7 +8,7 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const search = searchParams.get("search")?.trim();
-    const studentId = await getSessionStudentId(false);
+    const studentId = await getSessionStudentId();
 
     let studentInstitutionId: number | null = null;
     if (studentId) {
