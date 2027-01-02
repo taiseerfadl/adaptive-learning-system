@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
   try {
-    const studentId = await getSessionStudentId(true);
+    const studentId = await getSessionStudentId();
     if (!studentId) {
       return NextResponse.json(
         { success: false, message: "Authentication required" },
@@ -39,7 +39,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const studentId = await getSessionStudentId(false);
+    const studentId = await getSessionStudentId();
     if (!studentId) {
       return NextResponse.json(
         { success: false, message: "يجب تسجيل الدخول أولاً" },

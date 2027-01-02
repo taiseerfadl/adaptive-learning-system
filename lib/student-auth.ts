@@ -2,7 +2,7 @@ import { cookies, headers } from "next/headers";
 import { verifyAccessToken } from "@/lib/auth/jwt";
 import { prisma } from "@/lib/db/prisma";
 
-export async function getSessionStudentId(allowDemoFallback = false): Promise<number | null> {
+export async function getSessionStudentId(): Promise<number | null> {
   try {
     const cookieStore = await cookies();
     let token = cookieStore.get("accessToken")?.value;
@@ -24,13 +24,6 @@ export async function getSessionStudentId(allowDemoFallback = false): Promise<nu
     }
   } catch {
     // Invalid or expired token
-  }
-
-  if (allowDemoFallback) {
-    const firstStudent = await prisma.student.findFirst({
-      select: { userId: true },
-    });
-    return firstStudent?.userId ?? null;
   }
 
   return null;

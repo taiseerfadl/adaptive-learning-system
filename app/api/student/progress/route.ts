@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
   try {
-    const studentUserId = await getSessionStudentId(true);
+    const studentUserId = await getSessionStudentId();
     if (!studentUserId) {
       return NextResponse.json(
         { success: false, message: "Authentication required" },

@@ -13,7 +13,13 @@ const enrollSchema = z.object({
 
 export async function GET() {
   try {
-    const studentUserId = await getSessionStudentId(true);
+    const studentUserId = await getSessionStudentId();
+    if (!studentUserId) {
+      return NextResponse.json(
+        { success: false, message: "Authentication required" },
+        { status: 401 },
+      );
+    }
     const data = await getStudentDashboardData(studentUserId);
     return NextResponse.json({ success: true, courses: data?.recentCourses ?? [] });
   } catch (error: any) {
@@ -26,7 +32,7 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
-    const studentUserId = await getSessionStudentId(false);
+    const studentUserId = await getSessionStudentId();
     if (!studentUserId) {
       return NextResponse.json(
         { success: false, message: "يرجى تسجيل الدخول كطالب أولاً" },

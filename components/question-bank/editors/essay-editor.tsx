@@ -10,6 +10,7 @@ import {
 } from "react-hook-form";
 import { Button, Input } from "@/components/ui";
 import type { QuestionFormValues } from "@/components/question-bank/question-form";
+import { useLanguage } from "@/context/language-context";
 
 interface EssayEditorProps {
   control: Control<QuestionFormValues>;
@@ -24,6 +25,7 @@ export function EssayEditor({
   errors,
   watch,
 }: EssayEditorProps) {
+  const { t } = useLanguage();
   const { fields, append, remove } = useFieldArray({
     control,
     name: "essayCriteria",
@@ -66,7 +68,11 @@ export function EssayEditor({
             htmlFor="essayMaxLength"
             className="text-sm font-medium text-[var(--color-text)]"
           >
-            الحد الأقصى لطول الإجابة (بالأحرف){" "}
+            {t(
+              "questionBank.essayMaxLengthLabel",
+              undefined,
+              "الحد الأقصى لطول الإجابة (بالأحرف)",
+            )}{" "}
             <span className="text-red-400">*</span>
           </label>
           <Input
@@ -81,7 +87,11 @@ export function EssayEditor({
             <p className="text-xs text-red-400">
               {String(
                 essayErrors.essayMaxLength.message ??
-                  "أدخل عددًا صحيحًا بين 50 و20000",
+                  t(
+                    "questionBank.essayMaxLengthErrorFallback",
+                    undefined,
+                    "أدخل عددًا صحيحًا بين 50 و20000",
+                  ),
               )}
             </p>
           )}
@@ -92,20 +102,33 @@ export function EssayEditor({
             htmlFor="essayGuidelines"
             className="text-sm font-medium text-[var(--color-text)]"
           >
-            توجيهات الإجابة للطالب <span className="text-red-400">*</span>
+            {t(
+              "questionBank.essayGuidelinesLabel",
+              undefined,
+              "توجيهات الإجابة للطالب",
+            )}{" "}
+            <span className="text-red-400">*</span>
           </label>
           <textarea
             id="essayGuidelines"
             rows={3}
             {...register("essayGuidelines")}
-            placeholder="اكتب الإرشادات التي تظهر للطالب قبل كتابة الإجابة…"
+            placeholder={t(
+              "questionBank.essayGuidelinesPlaceholder",
+              undefined,
+              "اكتب الإرشادات التي تظهر للطالب قبل كتابة الإجابة…",
+            )}
             className="w-full resize-y rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] focus:outline-none focus:ring-2 focus:ring-blue-500/50"
           />
           {essayErrors.essayGuidelines && (
             <p className="text-xs text-red-400">
               {String(
                 essayErrors.essayGuidelines.message ??
-                  "يرجى إدخال توجيهات الإجابة",
+                  t(
+                    "questionBank.essayGuidelinesErrorFallback",
+                    undefined,
+                    "يرجى إدخال توجيهات الإجابة",
+                  ),
               )}
             </p>
           )}
@@ -119,23 +142,41 @@ export function EssayEditor({
             htmlFor="essaySampleAnswer"
             className="text-sm font-semibold text-[var(--color-text)]"
           >
-            للمدرب فقط: الإجابة النموذجية{" "}
+            {t(
+              "questionBank.essaySampleAnswerLabel",
+              undefined,
+              "للمدرب فقط: الإجابة النموذجية",
+            )}{" "}
             <span className="text-red-400">*</span>
           </label>
-          <span className="text-xs text-amber-300">لا تظهر للطالب أبدًا</span>
+          <span className="text-xs text-amber-300">
+            {t(
+              "questionBank.essaySampleAnswerHint",
+              undefined,
+              "لا تظهر للطالب أبدًا",
+            )}
+          </span>
         </div>
         <textarea
           id="essaySampleAnswer"
           rows={3}
           {...register("essaySampleAnswer")}
-          placeholder="اكتب الإجابة النموذجية المرجعية للتصحيح…"
+          placeholder={t(
+            "questionBank.essaySampleAnswerPlaceholder",
+            undefined,
+            "اكتب الإجابة النموذجية المرجعية للتصحيح…",
+          )}
           className="w-full resize-y rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] focus:outline-none focus:ring-2 focus:ring-blue-500/50"
         />
         {essayErrors.essaySampleAnswer && (
           <p className="text-xs text-red-400">
             {String(
               essayErrors.essaySampleAnswer.message ??
-                "يرجى إدخال الإجابة النموذجية",
+                t(
+                  "questionBank.essaySampleAnswerErrorFallback",
+                  undefined,
+                  "يرجى إدخال الإجابة النموذجية",
+                ),
             )}
           </p>
         )}
@@ -146,10 +187,15 @@ export function EssayEditor({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <label className="text-sm font-medium text-[var(--color-text)]">
-              معايير التصحيح <span className="text-red-400">*</span>
+              {t("questionBank.essayRubricLabel", undefined, "معايير التصحيح")}{" "}
+              <span className="text-red-400">*</span>
             </label>
             <p className="text-xs text-[var(--color-text-muted)]">
-              أضف من 1 إلى 20 معيارًا (إصدار المعايير: 1)
+              {t(
+                "questionBank.essayRubricHint",
+                undefined,
+                "أضف من 1 إلى 20 معيارًا (إصدار المعايير: 1)",
+              )}
             </p>
           </div>
           <span
@@ -159,13 +205,21 @@ export function EssayEditor({
                 : "text-[var(--color-text-secondary)]"
             }`}
           >
-            مجموع النقاط الحالي: {totalPoints} / 1000
+            {t(
+              "questionBank.essayTotalPoints",
+              { total: totalPoints },
+              `مجموع النقاط الحالي: ${totalPoints} / 1000`,
+            )}
           </span>
         </div>
 
         {totalPoints > 1000 && (
           <p className="text-xs text-red-400">
-            تنبيه: مجموع درجات معايير التصحيح تجاوز الحد الأقصى المسموح (1000).
+            {t(
+              "questionBank.essayTotalPointsWarning",
+              undefined,
+              "تنبيه: مجموع درجات معايير التصحيح تجاوز الحد الأقصى المسموح (1000).",
+            )}
           </p>
         )}
 
@@ -181,7 +235,11 @@ export function EssayEditor({
             >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-[var(--color-text-secondary)]">
-                  المعيار {index + 1}
+                  {t(
+                    "questionBank.essayCriterionHeading",
+                    { index: index + 1 },
+                    `المعيار ${index + 1}`,
+                  )}
                 </span>
                 <Button
                   type="button"
@@ -189,7 +247,11 @@ export function EssayEditor({
                   size="sm"
                   onClick={() => handleRemoveCriterion(index)}
                   disabled={fields.length <= 1}
-                  aria-label={`حذف المعيار ${index + 1}`}
+                  aria-label={t(
+                    "questionBank.essayRemoveCriterionAria",
+                    { index: index + 1 },
+                    `حذف المعيار ${index + 1}`,
+                  )}
                 >
                   ✕
                 </Button>
@@ -199,12 +261,27 @@ export function EssayEditor({
                 <div className="flex flex-col gap-1 sm:col-span-2">
                   <Input
                     {...register(`essayCriteria.${index}.name`)}
-                    placeholder="اسم المعيار (مثال: وضوح الفكرة)"
-                    aria-label={`اسم المعيار ${index + 1}`}
+                    placeholder={t(
+                      "questionBank.essayCriterionNamePlaceholder",
+                      undefined,
+                      "اسم المعيار (مثال: وضوح الفكرة)",
+                    )}
+                    aria-label={t(
+                      "questionBank.essayCriterionNameAria",
+                      { index: index + 1 },
+                      `اسم المعيار ${index + 1}`,
+                    )}
                   />
                   {critErr?.name && (
                     <p className="text-xs text-red-400">
-                      {String(critErr.name.message ?? "اسم المعيار مطلوب")}
+                      {String(
+                        critErr.name.message ??
+                          t(
+                            "questionBank.essayCriterionNameError",
+                            undefined,
+                            "اسم المعيار مطلوب",
+                          ),
+                      )}
                     </p>
                   )}
                 </div>
@@ -216,14 +293,26 @@ export function EssayEditor({
                     max={1000}
                     step={0.5}
                     {...register(`essayCriteria.${index}.maxPoints`)}
-                    placeholder="الدرجة"
-                    aria-label={`درجة المعيار ${index + 1}`}
+                    placeholder={t(
+                      "questionBank.essayCriterionPointsPlaceholder",
+                      undefined,
+                      "الدرجة",
+                    )}
+                    aria-label={t(
+                      "questionBank.essayCriterionPointsAria",
+                      { index: index + 1 },
+                      `درجة المعيار ${index + 1}`,
+                    )}
                   />
                   {critErr?.maxPoints && (
                     <p className="text-xs text-red-400">
                       {String(
                         critErr.maxPoints.message ??
-                          "أدخل درجة رقمية صالحة أكبر من 0",
+                          t(
+                            "questionBank.essayCriterionPointsError",
+                            undefined,
+                            "أدخل درجة رقمية صالحة أكبر من 0",
+                          ),
                       )}
                     </p>
                   )}
@@ -234,13 +323,28 @@ export function EssayEditor({
                 <textarea
                   rows={2}
                   {...register(`essayCriteria.${index}.description`)}
-                  placeholder="وصف المعيار…"
-                  aria-label={`وصف المعيار ${index + 1}`}
+                  placeholder={t(
+                    "questionBank.essayCriterionDescPlaceholder",
+                    undefined,
+                    "وصف المعيار…",
+                  )}
+                  aria-label={t(
+                    "questionBank.essayCriterionDescAria",
+                    { index: index + 1 },
+                    `وصف المعيار ${index + 1}`,
+                  )}
                   className="w-full resize-y rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] focus:outline-none focus:ring-2 focus:ring-blue-500/50"
                 />
                 {critErr?.description && (
                   <p className="text-xs text-red-400">
-                    {String(critErr.description.message ?? "وصف المعيار مطلوب")}
+                    {String(
+                      critErr.description.message ??
+                        t(
+                          "questionBank.essayCriterionDescError",
+                          undefined,
+                          "وصف المعيار مطلوب",
+                        ),
+                    )}
                   </p>
                 )}
               </div>
@@ -253,7 +357,11 @@ export function EssayEditor({
             <p className="text-xs text-red-400">
               {String(
                 (essayErrors.essayCriteria as { message?: string }).message ??
-                  "تحقق من معايير التصحيح",
+                  t(
+                    "questionBank.essayCriteriaErrorFallback",
+                    undefined,
+                    "تحقق من معايير التصحيح",
+                  ),
               )}
             </p>
           )}
@@ -266,7 +374,7 @@ export function EssayEditor({
           disabled={fields.length >= 20}
           className="w-fit"
         >
-          + إضافة معيار
+          {t("questionBank.essayAddCriterionBtn", undefined, "+ إضافة معيار")}
         </Button>
       </div>
     </div>

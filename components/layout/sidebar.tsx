@@ -67,7 +67,7 @@ function getNavSections(
             { label: t("nav.myCourses", undefined, "دوراتي"), href: "/student/courses", icon: BookOpen },
             { label: t("nav.learningPath", undefined, "التقدم والمسار"), href: "/student/progress", icon: Route },
             {
-              label: t("nav.assessments", undefined, "التقييمات"),
+              label: t("nav.myAssessments", undefined, "اختباراتي"),
               href: "/student/assessments",
               icon: ClipboardCheck,
             },
@@ -111,19 +111,19 @@ function getNavSections(
             },
             { label: t("nav.students", undefined, "الطلاب"), href: "/instructor/students", icon: Users },
             {
-              label: t("nav.assessments", undefined, "التقييمات"),
+              label: t("nav.questionBank", undefined, "بنك الأسئلة"),
+              href: "/instructor/questions",
+              icon: Database,
+            },
+            {
+              label: t("nav.assessments", undefined, "الاختبارات"),
               href: "/instructor/assessments",
               icon: ClipboardCheck,
             },
             {
-              label: t("nav.essayGrading", undefined, "تصحيح المقالات"),
+              label: t("nav.essayGrading", undefined, "تصحيح الأسئلة المقالية"),
               href: "/instructor/grading",
               icon: PenLine,
-            },
-            {
-              label: t("nav.questionBank", undefined, "بنك الأسئلة"),
-              href: "/instructor/questions",
-              icon: Database,
             },
             {
               label: t("nav.liveSessions", undefined, "الجلسات المباشرة"),

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import Link from "next/link";
 import {
   Card,
@@ -21,7 +21,11 @@ import {
   ArrowDown,
   RefreshCw,
   Hourglass,
+  AlertTriangle,
+  ShieldAlert,
 } from "lucide-react";
+import { Breadcrumbs, PageHeader } from "@/components/layout";
+import { useLanguage } from "@/context/language-context";
 
 interface AssessmentRunnerProps {
   assessmentId: number;
@@ -174,7 +178,51 @@ function buildAnswerPayload(
   }
 }
 
+function formatCountdown(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(safe / 3600);
+  const minutes = Math.floor((safe % 3600) / 60);
+  const seconds = safe % 60;
+  const mm = String(minutes).padStart(2, "0");
+  const ss = String(seconds).padStart(2, "0");
+  if (hours > 0) {
+    return `${String(hours).padStart(2, "0")}:${mm}:${ss}`;
+  }
+  return `${mm}:${ss}`;
+}
+
+export function StudentAssessmentRunnerPageContent({
+  assessmentId,
+}: AssessmentRunnerProps) {
+  const { t } = useLanguage();
+
+  return (
+    <div className="space-y-6 font-sans">
+      <Breadcrumbs
+        items={[
+          { label: t("roles.student", undefined, "الطالب"), href: "/student" },
+          {
+            label: t("nav.myAssessments", undefined, "اختباراتي"),
+            href: "/student/assessments",
+          },
+          { label: t("studentAssessments.runnerBreadcrumb", undefined, "تنفيذ الاختبار") },
+        ]}
+      />
+      <PageHeader
+        title={t("studentAssessments.runnerTitle", undefined, "الاختبار التقييمي")}
+        description={t(
+          "studentAssessments.runnerDescription",
+          undefined,
+          "أجب عن الأسئلة ليتم حساب نتيجتك وتحديث مستوى إتقان المهارات عبر خوارزمية BKT.",
+        )}
+      />
+      <AssessmentRunner assessmentId={assessmentId} />
+    </div>
+  );
+}
+
 export function AssessmentRunner({ assessmentId }: AssessmentRunnerProps) {
+  const { t, locale } = useLanguage();
   const [detail, setDetail] = useState<StudentAssessmentDetail | null>(null);
   const [attempt, setAttempt] = useState<StartAttemptResult | null>(null);
   const [loading, setLoading] = useState(true);
@@ -184,6 +232,17 @@ export function AssessmentRunner({ assessmentId }: AssessmentRunnerProps) {
   const [answers, setAnswers] = useState<Record<number, AnswerDraft>>({});
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<AttemptResultData | null>(null);
+  const [clipboardNotice, setClipboardNotice] = useState<string | null>(null);
+  const [tabSwitchCount, setTabSwitchCount] = useState(0);
+  const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
+
+  const answersRef = useRef(answers);
+  answersRef.current = answers;
+  const submittingRef = useRef(false);
+  const autoSubmittedAttemptIdRef = useRef<number | null>(null);
+  const noticeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const isAttemptActive = Boolean(attempt && !result);
 
   const startOrResumeAttempt = useCallback(async () => {
     try {
@@ -195,18 +254,28 @@ export function AssessmentRunner({ assessmentId }: AssessmentRunnerProps) {
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        throw new Error(json.message || "تعذر بدء الاختبار");
+        throw new Error(
+          json.message ||
+            t("studentAssessments.startError", undefined, "تعذر بدء الاختبار"),
+        );
       }
       const started = json.data as StartAttemptResult;
       setAttempt(started);
       setAnswers(buildInitialDrafts(started.questions));
       setResult(null);
+      setTabSwitchCount(0);
+      setClipboardNotice(null);
+      autoSubmittedAttemptIdRef.current = null;
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "تعذر بدء الاختبار");
+      setError(
+        err instanceof Error
+          ? err.message
+          : t("studentAssessments.startError", undefined, "تعذر بدء الاختبار"),
+      );
     } finally {
       setStarting(false);
     }
-  }, [assessmentId]);
+  }, [assessmentId, t]);
 
   const fetchAttemptResult = useCallback(async (attemptId: number) => {
     try {
@@ -217,15 +286,22 @@ export function AssessmentRunner({ assessmentId }: AssessmentRunnerProps) {
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        throw new Error(json.message || "تعذر تحميل نتيجة المحاولة");
+        throw new Error(
+          json.message ||
+            t("studentAssessments.loadResultError", undefined, "تعذر تحميل نتيجة المحاولة"),
+        );
       }
       setResult(json.data as AttemptResultData);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "تعذر تحميل نتيجة المحاولة");
+      setError(
+        err instanceof Error
+          ? err.message
+          : t("studentAssessments.loadResultError", undefined, "تعذر تحميل نتيجة المحاولة"),
+      );
     } finally {
       setRefreshingResult(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     let active = true;
@@ -238,7 +314,10 @@ export function AssessmentRunner({ assessmentId }: AssessmentRunnerProps) {
         });
         const json = await res.json();
         if (!res.ok || !json.success) {
-          throw new Error(json.message || "تعذر تحميل الاختبار");
+          throw new Error(
+            json.message ||
+              t("studentAssessments.loadAssessmentError", undefined, "تعذر تحميل الاختبار"),
+          );
         }
         if (!active) return;
         const info = json.data as StudentAssessmentDetail;
@@ -255,7 +334,11 @@ export function AssessmentRunner({ assessmentId }: AssessmentRunnerProps) {
         }
       } catch (err: unknown) {
         if (active) {
-          setError(err instanceof Error ? err.message : "تعذر تحميل الاختبار");
+          setError(
+            err instanceof Error
+              ? err.message
+              : t("studentAssessments.loadAssessmentError", undefined, "تعذر تحميل الاختبار"),
+          );
         }
       } finally {
         if (active) setLoading(false);
@@ -265,18 +348,18 @@ export function AssessmentRunner({ assessmentId }: AssessmentRunnerProps) {
     return () => {
       active = false;
     };
-  }, [assessmentId, startOrResumeAttempt, fetchAttemptResult]);
+  }, [assessmentId, startOrResumeAttempt, fetchAttemptResult, t]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!attempt) return;
+  const submitAttempt = useCallback(async () => {
+    if (!attempt || submittingRef.current) return;
     try {
+      submittingRef.current = true;
       setSubmitting(true);
       setError(null);
       const payload = {
         answers: attempt.questions.map((q) => ({
           attemptQuestionId: q.attemptQuestionId,
-          answer: buildAnswerPayload(q, answers[q.attemptQuestionId]),
+          answer: buildAnswerPayload(q, answersRef.current[q.attemptQuestionId]),
         })),
       };
 
@@ -290,16 +373,115 @@ export function AssessmentRunner({ assessmentId }: AssessmentRunnerProps) {
       );
       const json = await res.json();
       if (!res.ok || !json.success) {
-        throw new Error(json.message || "تعذر تسليم الاختبار");
+        throw new Error(
+          json.message ||
+            t("studentAssessments.submitError", undefined, "تعذر تسليم الاختبار"),
+        );
       }
       setResult(json.data as AttemptResultData);
       setAttempt(null);
+      setTabSwitchCount(0);
+      setClipboardNotice(null);
+      setRemainingSeconds(null);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "تعذر تسليم الاختبار");
+      setError(
+        err instanceof Error
+          ? err.message
+          : t("studentAssessments.submitError", undefined, "تعذر تسليم الاختبار"),
+      );
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
+  }, [attempt, t]);
+
+  const submitAttemptRef = useRef(submitAttempt);
+  submitAttemptRef.current = submitAttempt;
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    void submitAttempt();
   };
+
+  useEffect(() => {
+    if (!isAttemptActive) return;
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        setTabSwitchCount((prev) => prev + 1);
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [isAttemptActive]);
+
+  useEffect(() => {
+    if (!isAttemptActive || !attempt?.expiresAt) {
+      setRemainingSeconds(null);
+      return;
+    }
+
+    const expiresAtMs = new Date(attempt.expiresAt).getTime();
+    if (Number.isNaN(expiresAtMs)) {
+      setRemainingSeconds(null);
+      return;
+    }
+
+    const attemptId = attempt.attemptId;
+
+    const tick = () => {
+      const secs = Math.max(0, Math.ceil((expiresAtMs - Date.now()) / 1000));
+      setRemainingSeconds(secs);
+      if (
+        secs === 0 &&
+        autoSubmittedAttemptIdRef.current !== attemptId &&
+        !submittingRef.current
+      ) {
+        autoSubmittedAttemptIdRef.current = attemptId;
+        void submitAttemptRef.current();
+      }
+    };
+
+    tick();
+    const intervalId = setInterval(tick, 1000);
+    return () => clearInterval(intervalId);
+  }, [isAttemptActive, attempt?.attemptId, attempt?.expiresAt]);
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimeoutRef.current) {
+        clearTimeout(noticeTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  const showClipboardNotice = useCallback(() => {
+    setClipboardNotice(
+      t(
+        "studentAssessments.clipboardBlockedNotice",
+        undefined,
+        "غير مسموح بالنسخ أو القص أو اللصق أو السحب أو فتح قائمة السياق أثناء أداء الاختبار.",
+      ),
+    );
+    if (noticeTimeoutRef.current) {
+      clearTimeout(noticeTimeoutRef.current);
+    }
+    noticeTimeoutRef.current = setTimeout(() => {
+      setClipboardNotice(null);
+    }, 4000);
+  }, [t]);
+
+  const handleBlockedAction = useCallback(
+    (e: React.SyntheticEvent) => {
+      if (!isAttemptActive) return;
+      e.preventDefault();
+      showClipboardNotice();
+    },
+    [isAttemptActive, showClipboardNotice],
+  );
 
   const moveOrderingItem = (
     attemptQuestionId: number,
@@ -323,7 +505,7 @@ export function AssessmentRunner({ assessmentId }: AssessmentRunnerProps) {
     return (
       <Card>
         <CardContent className="p-8 text-center text-sm">
-          جاري تحميل الاختبار...
+          {t("studentAssessments.loadingAssessment", undefined, "جاري تحميل الاختبار...")}
         </CardContent>
       </Card>
     );
@@ -354,15 +536,30 @@ export function AssessmentRunner({ assessmentId }: AssessmentRunnerProps) {
             <div>
               <CardTitle>{detail.title}</CardTitle>
               <CardDescription className="mt-1">
-                {detail.courseTitle} — {detail.questionCount} سؤال (درجة
-                النجاح: {Math.round(detail.passingScore * 100)}%)
+                {detail.courseTitle} —{" "}
+                {t(
+                  "studentAssessments.questionCountText",
+                  { count: detail.questionCount },
+                  `${detail.questionCount} سؤال`,
+                )}{" "}
+                (
+                {t(
+                  "studentAssessments.passingScoreText",
+                  { percent: Math.round(detail.passingScore * 100) },
+                  `درجة النجاح: ${Math.round(detail.passingScore * 100)}%`,
+                )}
+                )
               </CardDescription>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {detail.timeLimitMinutes && (
                 <Badge variant="outline">
-                  <Clock className="ml-1 h-3.5 w-3.5" />
-                  {detail.timeLimitMinutes} دقيقة
+                  <Clock className="me-1 h-3.5 w-3.5" />
+                  {t(
+                    "studentAssessments.durationMinutes",
+                    { minutes: detail.timeLimitMinutes },
+                    `${detail.timeLimitMinutes} دقيقة`,
+                  )}
                 </Badge>
               )}
               <Badge
@@ -373,8 +570,19 @@ export function AssessmentRunner({ assessmentId }: AssessmentRunnerProps) {
                 }
               >
                 {remainingAttempts !== null
-                  ? `المحاولات المتبقية: ${remainingAttempts} / ${detail.maxAttempts}`
-                  : `المحاولات المستخدمة: ${detail.attemptCount}`}
+                  ? t(
+                      "studentAssessments.remainingAttemptsText",
+                      {
+                        remaining: remainingAttempts,
+                        max: detail.maxAttempts ?? 0,
+                      },
+                      `المحاولات المتبقية: ${remainingAttempts} / ${detail.maxAttempts}`,
+                    )
+                  : t(
+                      "studentAssessments.usedAttemptsText",
+                      { count: detail.attemptCount },
+                      `المحاولات المستخدمة: ${detail.attemptCount}`,
+                    )}
               </Badge>
             </div>
           </div>
@@ -399,21 +607,55 @@ export function AssessmentRunner({ assessmentId }: AssessmentRunnerProps) {
                 <XCircle className="h-6 w-6 text-amber-600" />
               )}
               {result.hasPendingEssay
-                ? `بانتظار التصحيح — الدرجة المبدئية: ${Math.round(result.scorePercent)}% (${result.score} / ${result.maxScore} نقطة)`
-                : `النتيجة: ${Math.round(result.scorePercent)}% (${result.score} / ${result.maxScore} نقطة)`}
+                ? t(
+                    "studentAssessments.resultTitlePending",
+                    {
+                      percent: Math.round(result.scorePercent),
+                      score: result.score,
+                      maxScore: result.maxScore,
+                    },
+                    `بانتظار التصحيح — الدرجة المبدئية: ${Math.round(result.scorePercent)}% (${result.score} / ${result.maxScore} نقطة)`,
+                  )
+                : t(
+                    "studentAssessments.resultTitleFinal",
+                    {
+                      percent: Math.round(result.scorePercent),
+                      score: result.score,
+                      maxScore: result.maxScore,
+                    },
+                    `النتيجة: ${Math.round(result.scorePercent)}% (${result.score} / ${result.maxScore} نقطة)`,
+                  )}
             </CardTitle>
             <CardDescription>
               {result.hasPendingEssay
-                ? "تم حفظ إجاباتك بنجاح. يحتوي الاختبار على أسئلة مقالية قيد التصحيح، وستظهر النتيجة النهائية فور مراجعتها."
+                ? t(
+                    "studentAssessments.resultDescPending",
+                    undefined,
+                    "تم حفظ إجاباتك بنجاح. يحتوي الاختبار على أسئلة مقالية قيد التصحيح، وستظهر النتيجة النهائية فور مراجعتها.",
+                  )
                 : result.passed
-                  ? "تم اجتياز الاختبار بنجاح وتحديث مستوى إتقان المهارات (BKT)."
-                  : "لم تصل لدرجة الاجتياز المطلوبة. تم تحديث مستويات المهارات لتوجيه الدعم التكيفي."}
+                  ? t(
+                      "studentAssessments.resultDescPassed",
+                      undefined,
+                      "تم اجتياز الاختبار بنجاح وتحديث مستوى إتقان المهارات (BKT).",
+                    )
+                  : t(
+                      "studentAssessments.resultDescFailed",
+                      undefined,
+                      "لم تصل لدرجة الاجتياز المطلوبة. تم تحديث مستويات المهارات لتوجيه الدعم التكيفي.",
+                    )}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {result.hasPendingEssay && (
               <div className="flex flex-wrap items-center gap-3">
-                <Badge variant="outline">الحالة: بانتظار التصحيح</Badge>
+                <Badge variant="outline">
+                  {t(
+                    "studentAssessments.statusPendingBadge",
+                    undefined,
+                    "الحالة: بانتظار التصحيح",
+                  )}
+                </Badge>
                 <Button
                   type="button"
                   variant="outline"
@@ -421,15 +663,19 @@ export function AssessmentRunner({ assessmentId }: AssessmentRunnerProps) {
                   disabled={refreshingResult}
                   onClick={() => fetchAttemptResult(result.attemptId)}
                 >
-                  <RefreshCw className="ml-2 h-3.5 w-3.5" />
-                  {refreshingResult ? "جاري التحديث..." : "تحديث حالة التصحيح"}
+                  <RefreshCw className="me-2 h-3.5 w-3.5" />
+                  {refreshingResult
+                    ? t("studentAssessments.refreshingStatus", undefined, "جاري التحديث...")
+                    : t("studentAssessments.refreshStatus", undefined, "تحديث حالة التصحيح")}
                 </Button>
               </div>
             )}
 
             {result.questions?.length > 0 && (
               <div className="space-y-2">
-                <h4 className="text-sm font-semibold">تفاصيل الأسئلة:</h4>
+                <h4 className="text-sm font-semibold">
+                  {t("studentAssessments.questionDetailsTitle", undefined, "تفاصيل الأسئلة:")}
+                </h4>
                 <div className="flex flex-wrap gap-2">
                   {result.questions.map((q, idx) => (
                     <Badge
@@ -442,8 +688,22 @@ export function AssessmentRunner({ assessmentId }: AssessmentRunnerProps) {
                             : "destructive"
                       }
                     >
-                      س{idx + 1}: {q.pointsEarned} / {q.maxPoints}
-                      {q.isCorrect === null ? " (قيد التصحيح)" : ""}
+                      {t(
+                        "studentAssessments.questionScoreBadge",
+                        {
+                          index: idx + 1,
+                          earned: q.pointsEarned,
+                          max: q.maxPoints,
+                        },
+                        `س${idx + 1}: ${q.pointsEarned} / ${q.maxPoints}`,
+                      )}
+                      {q.isCorrect === null
+                        ? t(
+                            "studentAssessments.gradingInProgressSuffix",
+                            undefined,
+                            " (قيد التصحيح)",
+                          )
+                        : ""}
                     </Badge>
                   ))}
                 </div>
@@ -452,16 +712,22 @@ export function AssessmentRunner({ assessmentId }: AssessmentRunnerProps) {
 
             {result.conceptOutcomes && result.conceptOutcomes.length > 0 && (
               <div className="space-y-2">
-                <h4 className="text-sm font-semibold">نتائج المفاهيم:</h4>
+                <h4 className="text-sm font-semibold">
+                  {t("studentAssessments.conceptOutcomesTitle", undefined, "نتائج المفاهيم:")}
+                </h4>
                 <div className="flex flex-wrap gap-2">
                   {result.conceptOutcomes.map((c, i) => (
                     <Badge key={i} variant="outline">
-                      مفهوم #{c.conceptId}:{" "}
+                      {t(
+                        "studentAssessments.conceptLabel",
+                        { id: c.conceptId },
+                        `مفهوم #${c.conceptId}:`,
+                      )}{" "}
                       {c.isCorrect === null
-                        ? "قيد التصحيح"
+                        ? t("studentAssessments.conceptPending", undefined, "قيد التصحيح")
                         : c.isCorrect
-                          ? "متقن"
-                          : "بحاجة لمراجعة"}
+                          ? t("studentAssessments.conceptMastered", undefined, "متقن")
+                          : t("studentAssessments.conceptNeedsReview", undefined, "بحاجة لمراجعة")}
                     </Badge>
                   ))}
                 </div>
@@ -471,8 +737,8 @@ export function AssessmentRunner({ assessmentId }: AssessmentRunnerProps) {
             <div className="flex flex-wrap gap-3">
               <Link href={`/student/courses/${detail.courseId}/learn`}>
                 <Button>
-                  <ArrowRight className="ml-2 h-4 w-4" />
-                  العودة إلى مسار الدورة
+                  <ArrowRight className="me-2 h-4 w-4 ltr:rotate-180" />
+                  {t("studentAssessments.backToCoursePath", undefined, "العودة إلى مسار الدورة")}
                 </Button>
               </Link>
               {detail.state === "available" && (
@@ -482,24 +748,84 @@ export function AssessmentRunner({ assessmentId }: AssessmentRunnerProps) {
                   disabled={starting}
                   onClick={startOrResumeAttempt}
                 >
-                  {starting ? "جاري التحضير..." : "بدء محاولة جديدة"}
+                  {starting
+                    ? t("studentAssessments.preparing", undefined, "جاري التحضير...")
+                    : t("studentAssessments.startNewAttempt", undefined, "بدء محاولة جديدة")}
                 </Button>
               )}
             </div>
           </CardContent>
         </Card>
       ) : attempt ? (
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form
+          onSubmit={handleSubmit}
+          onPaste={handleBlockedAction}
+          onDrop={handleBlockedAction}
+          onCopy={handleBlockedAction}
+          onCut={handleBlockedAction}
+          onContextMenu={handleBlockedAction}
+          className="space-y-4"
+        >
+          {remainingSeconds !== null && (
+            <div
+              className={`sticky top-3 z-20 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-4 py-2.5 text-sm shadow-sm ${
+                remainingSeconds <= 60
+                  ? "border-red-300 bg-red-50 text-red-800"
+                  : "border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)]"
+              }`}
+            >
+              <span className="flex items-center gap-2 font-medium">
+                <Clock className="h-4 w-4 shrink-0" />
+                {t("studentAssessments.timeRemaining", undefined, "الوقت المتبقي للاختبار")}
+              </span>
+              <span dir="ltr" className="font-mono text-base font-bold">
+                {formatCountdown(remainingSeconds)}
+              </span>
+            </div>
+          )}
+
+          {tabSwitchCount > 0 && (
+            <div
+              role="alert"
+              className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+            >
+              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+              <span>
+                {t(
+                  "studentAssessments.tabSwitchWarning",
+                  { count: tabSwitchCount },
+                  `تحذير: غادرت تبويب الاختبار (${tabSwitchCount} مرة). يُرجى البقاء في صفحة الاختبار حتى التسليم.`,
+                )}
+              </span>
+            </div>
+          )}
+
+          {clipboardNotice && (
+            <div
+              role="status"
+              className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+            >
+              <ShieldAlert className="h-4 w-4 shrink-0 text-red-600" />
+              <span>{clipboardNotice}</span>
+            </div>
+          )}
+
           {attempt.questions.map((q, idx) => {
             const draft = answers[q.attemptQuestionId];
             return (
               <Card key={q.attemptQuestionId}>
                 <CardHeader className="pb-2">
                   <div className="flex items-center justify-between gap-2">
-                    <CardTitle className="text-base">
+                    <CardTitle className="select-none text-base">
                       {idx + 1}. {q.prompt}
                     </CardTitle>
-                    <Badge variant="outline">{q.points} نقطة</Badge>
+                    <Badge variant="outline">
+                      {t(
+                        "studentAssessments.pointsBadge",
+                        { points: q.points },
+                        `${q.points} نقطة`,
+                      )}
+                    </Badge>
                   </div>
                 </CardHeader>
                 <CardContent className="space-y-3">
@@ -540,8 +866,14 @@ export function AssessmentRunner({ assessmentId }: AssessmentRunnerProps) {
                   {q.type === "true_false" && (
                     <div className="space-y-2">
                       {[
-                        { value: true, label: "صح" },
-                        { value: false, label: "خطأ" },
+                        {
+                          value: true,
+                          label: t("studentAssessments.trueLabel", undefined, "صح"),
+                        },
+                        {
+                          value: false,
+                          label: t("studentAssessments.falseLabel", undefined, "خطأ"),
+                        },
                       ].map((choice) => {
                         const selected =
                           (draft as { selected?: boolean } | undefined)
@@ -593,12 +925,20 @@ export function AssessmentRunner({ assessmentId }: AssessmentRunnerProps) {
                         return (
                           <div key={blankIndex} className="space-y-1">
                             <label className="text-xs text-muted-foreground">
-                              الفراغ #{blankIndex}
+                              {t(
+                                "studentAssessments.blankLabel",
+                                { index: blankIndex },
+                                `الفراغ #${blankIndex}`,
+                              )}
                             </label>
                             <input
                               type="text"
                               className="w-full rounded-md border px-3 py-2 text-sm"
-                              placeholder={`أدخل إجابة الفراغ ${blankIndex}...`}
+                              placeholder={t(
+                                "studentAssessments.blankPlaceholder",
+                                { index: blankIndex },
+                                `أدخل إجابة الفراغ ${blankIndex}...`,
+                              )}
                               value={blanksMap[blankIndex] ?? ""}
                               onChange={(e) =>
                                 setAnswers((prev) => {
@@ -669,7 +1009,13 @@ export function AssessmentRunner({ assessmentId }: AssessmentRunnerProps) {
                                     })
                                   }
                                 >
-                                  <option value="">اختر المطابق...</option>
+                                  <option value="">
+                                    {t(
+                                      "studentAssessments.selectMatchPlaceholder",
+                                      undefined,
+                                      "اختر المطابق...",
+                                    )}
+                                  </option>
                                   {rightItems.map((right) => (
                                     <option key={right.id} value={right.id}>
                                       {right.label}
@@ -763,7 +1109,11 @@ export function AssessmentRunner({ assessmentId }: AssessmentRunnerProps) {
                             : undefined
                         }
                         className="w-full rounded-md border px-3 py-2 text-sm"
-                        placeholder="اكتب إجابتك المقالية هنا..."
+                        placeholder={t(
+                          "studentAssessments.essayPlaceholder",
+                          undefined,
+                          "اكتب إجابتك المقالية هنا...",
+                        )}
                         value={(draft as { text?: string } | undefined)?.text ?? ""}
                         onChange={(e) =>
                           setAnswers((prev) => ({
@@ -780,7 +1130,9 @@ export function AssessmentRunner({ assessmentId }: AssessmentRunnerProps) {
           })}
 
           <Button type="submit" disabled={submitting}>
-            {submitting ? "جاري التصحيح وتحديث BKT..." : "تسليم الاختبار"}
+            {submitting
+              ? t("studentAssessments.submittingBtn", undefined, "جاري التصحيح وتحديث BKT...")
+              : t("studentAssessments.submitBtn", undefined, "تسليم الاختبار")}
           </Button>
         </form>
       ) : (
@@ -789,30 +1141,56 @@ export function AssessmentRunner({ assessmentId }: AssessmentRunnerProps) {
             {detail.state === "available" ? (
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-sm text-muted-foreground">
-                  الاختبار جاهز للبدء. اضغط على الزر لبدء محاولة جديدة.
+                  {t(
+                    "studentAssessments.readyToStart",
+                    undefined,
+                    "الاختبار جاهز للبدء. اضغط على الزر لبدء محاولة جديدة.",
+                  )}
                 </p>
                 <Button
                   type="button"
                   disabled={starting}
                   onClick={startOrResumeAttempt}
                 >
-                  {starting ? "جاري التحضير..." : "بدء الاختبار"}
+                  {starting
+                    ? t("studentAssessments.preparing", undefined, "جاري التحضير...")
+                    : t("studentAssessments.actionStart", undefined, "بدء الاختبار")}
                 </Button>
               </div>
             ) : detail.state === "wait" ? (
               <p className="text-sm text-amber-700">
-                يجب الانتظار قبل إعادة المحاولة.
+                {t(
+                  "studentAssessments.mustWaitRetake",
+                  undefined,
+                  "يجب الانتظار قبل إعادة المحاولة.",
+                )}
                 {detail.availableAt
-                  ? ` متاح في: ${new Date(detail.availableAt).toLocaleString("ar-EG")}`
+                  ? ` ${t(
+                      "studentAssessments.availableAtText",
+                      {
+                        date: new Date(detail.availableAt).toLocaleString(
+                          locale === "en" ? "en-US" : "ar-EG",
+                        ),
+                      },
+                      `متاح في: ${new Date(detail.availableAt).toLocaleString("ar-EG")}`,
+                    )}`
                   : ""}
               </p>
             ) : detail.state === "no_attempts_left" ? (
               <p className="text-sm text-red-600">
-                لقد استنفدت جميع المحاولات المتاحة لهذا الاختبار.
+                {t(
+                  "studentAssessments.noAttemptsLeftMsg",
+                  undefined,
+                  "لقد استنفدت جميع المحاولات المتاحة لهذا الاختبار.",
+                )}
               </p>
             ) : (
               <p className="text-sm text-emerald-700">
-                تم إتمام هذا الاختبار بنجاح.
+                {t(
+                  "studentAssessments.completedMsg",
+                  undefined,
+                  "تم إتمام هذا الاختبار بنجاح.",
+                )}
               </p>
             )}
 
@@ -824,7 +1202,13 @@ export function AssessmentRunner({ assessmentId }: AssessmentRunnerProps) {
                 disabled={refreshingResult}
                 onClick={() => fetchAttemptResult(detail.lastAttempt!.id)}
               >
-                {refreshingResult ? "جاري التحميل..." : "عرض نتيجة آخر محاولة"}
+                {refreshingResult
+                  ? t("studentAssessments.loadingBtn", undefined, "جاري التحميل...")
+                  : t(
+                      "studentAssessments.viewLastAttemptResult",
+                      undefined,
+                      "عرض نتيجة آخر محاولة",
+                    )}
               </Button>
             )}
           </CardContent>

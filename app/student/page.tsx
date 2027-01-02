@@ -136,7 +136,7 @@ export default function StudentDashboardPage() {
           {/* Upcoming Assessments */}
           <Card className="p-4 sm:p-5">
             <h2 className="mb-3 text-lg font-bold text-[var(--color-text)]">
-              {t("studentDashboard.upcomingAssessments", undefined, "التقييمات القادمة")}
+              {t("studentDashboard.upcomingAssessments", undefined, "الاختبارات القادمة")}
             </h2>
             <UpcomingAssessments
               assessments={dashboardData?.upcomingAssessments}

@@ -1,10 +1,8 @@
 import { prisma } from "@/lib/db/prisma";
 import { getSessionInstructorId } from "@/lib/student-auth";
 import { EssayGradingStatus } from "@/generated/prisma/client";
-import { Breadcrumbs, PageHeader } from "@/components/layout";
-import { Card, CardContent } from "@/components/ui";
 import {
-  EssayGradingList,
+  EssayGradingPageContent,
   type PendingEssayItem,
 } from "@/components/instructor/essay-grading-list";
 
@@ -14,25 +12,7 @@ export default async function InstructorGradingPage() {
   const instructorId = await getSessionInstructorId();
 
   if (!instructorId) {
-    return (
-      <div className="space-y-6 font-sans">
-        <Breadcrumbs
-          items={[
-            { label: "المدرب", href: "/instructor" },
-            { label: "تصحيح المقالات" },
-          ]}
-        />
-        <PageHeader
-          title="تصحيح الإجابات المقالية"
-          description="مراجعة وتقييم إجابات الطلاب المقالية واعتماد درجاتهم."
-        />
-        <Card>
-          <CardContent className="p-8 text-center text-sm text-muted-foreground">
-            يرجى تسجيل الدخول بحساب مدرب للوصول إلى صفحة التصحيح.
-          </CardContent>
-        </Card>
-      </div>
-    );
+    return <EssayGradingPageContent isAuthenticated={false} />;
   }
 
   const instructor = await prisma.instructor.findUnique({
@@ -123,19 +103,5 @@ export default async function InstructorGradingPage() {
     };
   });
 
-  return (
-    <div className="space-y-6 font-sans">
-      <Breadcrumbs
-        items={[
-          { label: "المدرب", href: "/instructor" },
-          { label: "تصحيح المقالات" },
-        ]}
-      />
-      <PageHeader
-        title="تصحيح الإجابات المقالية"
-        description="استعرض الإجابات المقالية المعلّقة، راجع تقييم الذكاء الاصطناعي، واعتمد الدرجة والملاحظات."
-      />
-      <EssayGradingList initialItems={items} />
-    </div>
-  );
+  return <EssayGradingPageContent isAuthenticated initialItems={items} />;
 }

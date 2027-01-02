@@ -11,6 +11,7 @@ import { ArrowDown, ArrowUp } from "lucide-react";
 import { Button, Input } from "@/components/ui";
 import { randomId } from "@/lib/random-id";
 import type { QuestionFormValues } from "@/components/question-bank/question-form";
+import { useLanguage } from "@/context/language-context";
 
 interface OrderingEditorProps {
   control: Control<QuestionFormValues>;
@@ -23,6 +24,7 @@ export function OrderingEditor({
   register,
   errors,
 }: OrderingEditorProps) {
+  const { t } = useLanguage();
   const { fields, append, remove, swap } = useFieldArray({
     control,
     name: "orderingItems",
@@ -47,10 +49,15 @@ export function OrderingEditor({
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
         <label className="text-sm font-medium text-[var(--color-text)]">
-          عناصر الترتيب <span className="text-red-400">*</span>
+          {t("questionBank.ordItemsLabel", undefined, "عناصر الترتيب")}{" "}
+          <span className="text-red-400">*</span>
         </label>
         <p className="text-xs text-[var(--color-text-muted)]">
-          رتّب العناصر من الأعلى إلى الأسفل بالترتيب الصحيح (2 إلى 15 عنصرًا)
+          {t(
+            "questionBank.ordHint",
+            undefined,
+            "رتّب العناصر من الأعلى إلى الأسفل بالترتيب الصحيح (2 إلى 15 عنصرًا)",
+          )}
         </p>
 
         {fields.map((field, index) => (
@@ -61,9 +68,17 @@ export function OrderingEditor({
 
             <Input
               {...register(`orderingItems.${index}.label`)}
-              placeholder={`العنصر ${index + 1}`}
+              placeholder={t(
+                "questionBank.ordItemPlaceholder",
+                { index: index + 1 },
+                `العنصر ${index + 1}`,
+              )}
               className="flex-1"
-              aria-label={`نص العنصر ${index + 1}`}
+              aria-label={t(
+                "questionBank.ordItemAria",
+                { index: index + 1 },
+                `نص العنصر ${index + 1}`,
+              )}
             />
 
             <Button
@@ -72,7 +87,11 @@ export function OrderingEditor({
               size="sm"
               onClick={() => swap(index, index - 1)}
               disabled={index === 0}
-              aria-label={`نقل العنصر ${index + 1} لأعلى`}
+              aria-label={t(
+                "questionBank.ordMoveUpAria",
+                { index: index + 1 },
+                `نقل العنصر ${index + 1} لأعلى`,
+              )}
             >
               <ArrowUp className="h-4 w-4" />
             </Button>
@@ -83,7 +102,11 @@ export function OrderingEditor({
               size="sm"
               onClick={() => swap(index, index + 1)}
               disabled={index === fields.length - 1}
-              aria-label={`نقل العنصر ${index + 1} لأسفل`}
+              aria-label={t(
+                "questionBank.ordMoveDownAria",
+                { index: index + 1 },
+                `نقل العنصر ${index + 1} لأسفل`,
+              )}
             >
               <ArrowDown className="h-4 w-4" />
             </Button>
@@ -94,7 +117,11 @@ export function OrderingEditor({
               size="sm"
               onClick={() => handleRemoveItem(index)}
               disabled={fields.length <= 2}
-              aria-label={`حذف العنصر ${index + 1}`}
+              aria-label={t(
+                "questionBank.ordRemoveAria",
+                { index: index + 1 },
+                `حذف العنصر ${index + 1}`,
+              )}
             >
               ✕
             </Button>
@@ -115,7 +142,11 @@ export function OrderingEditor({
             (itemErr, i) =>
               itemErr?.label && (
                 <p key={i} className="text-xs text-red-400">
-                  {`العنصر ${i + 1}: ${String(itemErr.label.message ?? "")}`}
+                  {t(
+                    "questionBank.ordErrorPrefix",
+                    { index: i + 1, message: String(itemErr.label.message ?? "") },
+                    `العنصر ${i + 1}: ${String(itemErr.label.message ?? "")}`,
+                  )}
                 </p>
               ),
           )}
@@ -128,7 +159,7 @@ export function OrderingEditor({
           disabled={fields.length >= 15}
           className="mt-1 w-fit"
         >
-          + إضافة عنصر
+          {t("questionBank.ordAddItemBtn", undefined, "+ إضافة عنصر")}
         </Button>
       </div>
     </div>

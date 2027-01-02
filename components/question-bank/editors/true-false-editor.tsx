@@ -7,6 +7,7 @@ import type {
   UseFormWatch,
 } from "react-hook-form";
 import type { QuestionFormValues } from "@/components/question-bank/question-form";
+import { useLanguage } from "@/context/language-context";
 
 interface TrueFalseEditorProps {
   errors: FieldErrors<QuestionFormValues>;
@@ -19,15 +20,21 @@ export function TrueFalseEditor({
   watch,
   setValue,
 }: TrueFalseEditorProps) {
+  const { t } = useLanguage();
   const trueFalseCorrect = watch("trueFalseCorrect");
 
   return (
     <div className="flex flex-col gap-3">
       <label className="text-sm font-medium text-[var(--color-text)]">
-        الإجابة الصحيحة <span className="text-red-400">*</span>
+        {t("questionBank.tfCorrectAnswerLabel", undefined, "الإجابة الصحيحة")}{" "}
+        <span className="text-red-400">*</span>
       </label>
       <p className="text-xs text-[var(--color-text-muted)]">
-        اختر ما إذا كانت العبارة صحيحة أم خاطئة
+        {t(
+          "questionBank.tfHint",
+          undefined,
+          "اختر ما إذا كانت العبارة صحيحة أم خاطئة",
+        )}
       </p>
 
       <div className="flex flex-wrap gap-4">
@@ -41,7 +48,7 @@ export function TrueFalseEditor({
             }
             className="h-4 w-4 cursor-pointer accent-blue-600"
           />
-          <span>صح</span>
+          <span>{t("questionBank.tfTrue", undefined, "صح")}</span>
         </label>
 
         <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-[var(--color-border)] px-4 py-2 text-sm text-[var(--color-text)] hover:bg-[var(--color-surface-hover)]">
@@ -54,13 +61,16 @@ export function TrueFalseEditor({
             }
             className="h-4 w-4 cursor-pointer accent-blue-600"
           />
-          <span>خطأ</span>
+          <span>{t("questionBank.tfFalse", undefined, "خطأ")}</span>
         </label>
       </div>
 
       {errors.trueFalseCorrect && (
         <p className="text-xs text-red-400">
-          {String(errors.trueFalseCorrect.message ?? "يجب اختيار صح أو خطأ")}
+          {String(
+            errors.trueFalseCorrect.message ??
+              t("questionBank.tfRequiredError", undefined, "يجب اختيار صح أو خطأ"),
+          )}
         </p>
       )}
     </div>

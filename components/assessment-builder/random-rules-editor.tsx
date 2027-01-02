@@ -16,6 +16,40 @@ import type { AuthoringConcept } from "@/hooks/use-authoring-options";
 import { DIFFICULTY_LABELS, TYPE_LABELS } from "@/lib/question-bank/form-schema";
 import type { RandomRuleInput } from "@/lib/validators/assessment-schema";
 import type { QuestionBankType, QuestionDifficulty } from "@/types/question-bank";
+import { useLanguage } from "@/context/language-context";
+
+type TranslateFn = (
+  key: string,
+  vars?: Record<string, string | number>,
+  fallback?: string,
+) => string;
+
+const QUESTION_TYPE_KEYS: Record<QuestionBankType, string> = {
+  multiple_choice: "assessmentBuilder.qTypeMultipleChoice",
+  true_false: "assessmentBuilder.qTypeTrueFalse",
+  fill_blank: "assessmentBuilder.qTypeFillBlank",
+  matching: "assessmentBuilder.qTypeMatching",
+  ordering: "assessmentBuilder.qTypeOrdering",
+  essay: "assessmentBuilder.qTypeEssay",
+};
+
+const DIFFICULTY_KEYS: Record<QuestionDifficulty, string> = {
+  easy: "assessmentBuilder.qDiffEasy",
+  medium: "assessmentBuilder.qDiffMedium",
+  hard: "assessmentBuilder.qDiffHard",
+};
+
+function getQuestionTypeLabel(type: QuestionBankType, t: TranslateFn): string {
+  return t(QUESTION_TYPE_KEYS[type], undefined, TYPE_LABELS[type] ?? type);
+}
+
+function getDifficultyLabel(difficulty: QuestionDifficulty, t: TranslateFn): string {
+  return t(
+    DIFFICULTY_KEYS[difficulty],
+    undefined,
+    DIFFICULTY_LABELS[difficulty] ?? difficulty,
+  );
+}
 
 const MAX_RANDOM_RULES = 15;
 
@@ -40,6 +74,7 @@ export function RandomRulesEditor({
   disabled = false,
   error,
 }: RandomRulesEditorProps) {
+  const { t } = useLanguage();
   const [availableCounts, setAvailableCounts] = useState<
     Record<string, number | null>
   >({});
@@ -147,16 +182,23 @@ export function RandomRulesEditor({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-base font-semibold text-[var(--color-text)]">
-            قواعد الاختيار العشوائي
+            {t("assessmentBuilder.randomTitle", undefined, "قواعد الاختيار العشوائي")}
           </h2>
           <p className="text-xs text-[var(--color-text-muted)]">
-            حدّد قواعد السحب العشوائي من مفاهيم الدورة (الحد الأقصى{" "}
-            {MAX_RANDOM_RULES} قاعدة)
+            {t(
+              "assessmentBuilder.randomSubtitle",
+              { max: MAX_RANDOM_RULES },
+              `حدّد قواعد السحب العشوائي من مفاهيم الدورة (الحد الأقصى ${MAX_RANDOM_RULES} قاعدة)`,
+            )}
           </p>
         </div>
         <div className="flex items-center gap-2">
           <Badge variant="secondary">
-            القواعد: {value.length}/{MAX_RANDOM_RULES}
+            {t(
+              "assessmentBuilder.randomRulesBadge",
+              { count: value.length, max: MAX_RANDOM_RULES },
+              `القواعد: ${value.length}/${MAX_RANDOM_RULES}`,
+            )}
           </Badge>
           <Button
             type="button"
@@ -165,7 +207,7 @@ export function RandomRulesEditor({
             disabled={disabled || value.length >= MAX_RANDOM_RULES}
             onClick={handleAddRule}
           >
-            إضافة قاعدة
+            {t("assessmentBuilder.randomAddRuleBtn", undefined, "إضافة قاعدة")}
           </Button>
         </div>
       </div>
@@ -174,7 +216,11 @@ export function RandomRulesEditor({
 
       {value.length === 0 ? (
         <p className="rounded-md border border-dashed border-[var(--color-border)] p-4 text-center text-xs text-[var(--color-text-muted)]">
-          لا توجد قواعد اختيار عشوائي بعد. اضغط &quot;إضافة قاعدة&quot; للبدء.
+          {t(
+            "assessmentBuilder.randomEmptyRules",
+            undefined,
+            'لا توجد قواعد اختيار عشوائي بعد. اضغط "إضافة قاعدة" للبدء.',
+          )}
         </p>
       ) : (
         <div className="flex flex-col gap-3">
@@ -205,18 +251,30 @@ export function RandomRulesEditor({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-semibold text-[var(--color-text-muted)]">
-                      قاعدة #{idx + 1}
+                      {t(
+                        "assessmentBuilder.randomRuleLabel",
+                        { index: idx + 1 },
+                        `قاعدة #${idx + 1}`,
+                      )}
                     </span>
                     {typeof available === "number" && (
                       <Badge
                         variant={poolInsufficient ? "destructive" : "outline"}
                       >
-                        المتاح: {available}
+                        {t(
+                          "assessmentBuilder.randomAvailableBadge",
+                          { count: available },
+                          `المتاح: ${available}`,
+                        )}
                       </Badge>
                     )}
                     {isDuplicate && (
                       <span className="text-xs text-red-400">
-                        قاعدة مكررة بنفس المفهوم والفلاتر
+                        {t(
+                          "assessmentBuilder.randomDuplicateWarning",
+                          undefined,
+                          "قاعدة مكررة بنفس المفهوم والفلاتر",
+                        )}
                       </span>
                     )}
                   </div>
@@ -227,7 +285,7 @@ export function RandomRulesEditor({
                     disabled={disabled}
                     onClick={() => handleRemoveRule(idx)}
                   >
-                    حذف
+                    {t("assessmentBuilder.randomDeleteBtn", undefined, "حذف")}
                   </Button>
                 </div>
 
@@ -235,7 +293,7 @@ export function RandomRulesEditor({
                   {/* Concept */}
                   <div className="flex flex-col gap-1 lg:col-span-2">
                     <label className="text-xs font-medium text-[var(--color-text-secondary)]">
-                      المفهوم
+                      {t("assessmentBuilder.randomConceptLabel", undefined, "المفهوم")}
                     </label>
                     <Select
                       value={
@@ -252,7 +310,13 @@ export function RandomRulesEditor({
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="all">كل مفاهيم الدورة</SelectItem>
+                        <SelectItem value="all">
+                          {t(
+                            "assessmentBuilder.randomAllConcepts",
+                            undefined,
+                            "كل مفاهيم الدورة",
+                          )}
+                        </SelectItem>
                         {concepts.map((cn) => (
                           <SelectItem
                             key={cn.conceptId}
@@ -268,7 +332,11 @@ export function RandomRulesEditor({
                   {/* Difficulty */}
                   <div className="flex flex-col gap-1">
                     <label className="text-xs font-medium text-[var(--color-text-secondary)]">
-                      الصعوبة (اختياري)
+                      {t(
+                        "assessmentBuilder.randomDifficultyLabel",
+                        undefined,
+                        "الصعوبة (اختياري)",
+                      )}
                     </label>
                     <Select
                       value={rule.difficulty ?? "all"}
@@ -284,10 +352,18 @@ export function RandomRulesEditor({
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="all">كل المستويات</SelectItem>
-                        {Object.entries(DIFFICULTY_LABELS).map(([k, label]) => (
+                        <SelectItem value="all">
+                          {t(
+                            "assessmentBuilder.fixedAllDifficulties",
+                            undefined,
+                            "كل المستويات",
+                          )}
+                        </SelectItem>
+                        {(
+                          Object.keys(DIFFICULTY_LABELS) as QuestionDifficulty[]
+                        ).map((k) => (
                           <SelectItem key={k} value={k}>
-                            {label}
+                            {getDifficultyLabel(k, t)}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -297,7 +373,11 @@ export function RandomRulesEditor({
                   {/* Question Type */}
                   <div className="flex flex-col gap-1">
                     <label className="text-xs font-medium text-[var(--color-text-secondary)]">
-                      النوع (اختياري)
+                      {t(
+                        "assessmentBuilder.randomTypeLabel",
+                        undefined,
+                        "النوع (اختياري)",
+                      )}
                     </label>
                     <Select
                       value={rule.questionType ?? "all"}
@@ -313,12 +393,20 @@ export function RandomRulesEditor({
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="all">كل الأنواع</SelectItem>
-                        {Object.entries(TYPE_LABELS).map(([k, label]) => (
-                          <SelectItem key={k} value={k}>
-                            {label}
-                          </SelectItem>
-                        ))}
+                        <SelectItem value="all">
+                          {t(
+                            "assessmentBuilder.fixedAllTypes",
+                            undefined,
+                            "كل الأنواع",
+                          )}
+                        </SelectItem>
+                        {(Object.keys(TYPE_LABELS) as QuestionBankType[]).map(
+                          (k) => (
+                            <SelectItem key={k} value={k}>
+                              {getQuestionTypeLabel(k, t)}
+                            </SelectItem>
+                          ),
+                        )}
                       </SelectContent>
                     </Select>
                   </div>
@@ -327,7 +415,7 @@ export function RandomRulesEditor({
                   <div className="grid grid-cols-2 gap-2">
                     <div className="flex flex-col gap-1">
                       <label className="text-xs font-medium text-[var(--color-text-secondary)]">
-                        العدد
+                        {t("assessmentBuilder.randomCountLabel", undefined, "العدد")}
                       </label>
                       <Input
                         type="number"
@@ -348,7 +436,7 @@ export function RandomRulesEditor({
                     </div>
                     <div className="flex flex-col gap-1">
                       <label className="text-xs font-medium text-[var(--color-text-secondary)]">
-                        الدرجة
+                        {t("assessmentBuilder.randomPointsLabel", undefined, "الدرجة")}
                       </label>
                       <Input
                         type="number"

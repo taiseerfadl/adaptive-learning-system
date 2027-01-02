@@ -12,6 +12,7 @@ import {
 import { Button, Checkbox, Input } from "@/components/ui";
 import { randomId } from "@/lib/random-id";
 import type { QuestionFormValues } from "@/components/question-bank/question-form";
+import { useLanguage } from "@/context/language-context";
 
 interface MultipleChoiceEditorProps {
   control: Control<QuestionFormValues>;
@@ -28,6 +29,7 @@ export function MultipleChoiceEditor({
   watch,
   setValue,
 }: MultipleChoiceEditorProps) {
+  const { t } = useLanguage();
   const { fields, append, remove } = useFieldArray({
     control,
     name: "options",
@@ -63,10 +65,15 @@ export function MultipleChoiceEditor({
       {/* Options list */}
       <div className="flex flex-col gap-2">
         <label className="text-sm font-medium text-[var(--color-text)]">
-          الخيارات <span className="text-red-400">*</span>
+          {t("questionBank.mcOptionsLabel", undefined, "الخيارات")}{" "}
+          <span className="text-red-400">*</span>
         </label>
         <p className="text-xs text-[var(--color-text-muted)]">
-          اختر الخيار الصحيح بالنقر على الدائرة بجانبه (2 إلى 8 خيارات)
+          {t(
+            "questionBank.mcOptionsHint",
+            undefined,
+            "اختر الخيار الصحيح بالنقر على الدائرة بجانبه (2 إلى 8 خيارات)",
+          )}
         </p>
 
         {fields.map((field, index) => (
@@ -75,7 +82,11 @@ export function MultipleChoiceEditor({
             <input
               type="radio"
               name="correctOption"
-              aria-label={`تحديد الخيار ${index + 1} صحيحًا`}
+              aria-label={t(
+                "questionBank.mcMarkCorrectAria",
+                { index: index + 1 },
+                `تحديد الخيار ${index + 1} صحيحًا`,
+              )}
               checked={correctOptionId === field.id}
               onChange={() => setValue("correctOptionId", field.id)}
               className="h-4 w-4 cursor-pointer accent-blue-600"
@@ -84,9 +95,17 @@ export function MultipleChoiceEditor({
             {/* Option label */}
             <Input
               {...register(`options.${index}.label`)}
-              placeholder={`الخيار ${index + 1}`}
+              placeholder={t(
+                "questionBank.mcOptionPlaceholder",
+                { index: index + 1 },
+                `الخيار ${index + 1}`,
+              )}
               className="flex-1"
-              aria-label={`نص الخيار ${index + 1}`}
+              aria-label={t(
+                "questionBank.mcOptionAria",
+                { index: index + 1 },
+                `نص الخيار ${index + 1}`,
+              )}
             />
 
             {/* Remove button */}
@@ -96,7 +115,11 @@ export function MultipleChoiceEditor({
               size="sm"
               onClick={() => handleRemoveOption(index)}
               disabled={fields.length <= 2}
-              aria-label={`حذف الخيار ${index + 1}`}
+              aria-label={t(
+                "questionBank.mcRemoveOptionAria",
+                { index: index + 1 },
+                `حذف الخيار ${index + 1}`,
+              )}
             >
               ✕
             </Button>
@@ -114,7 +137,11 @@ export function MultipleChoiceEditor({
             (optErr, i) =>
               optErr?.label && (
                 <p key={i} className="text-xs text-red-400">
-                  {`الخيار ${i + 1}: ${String(optErr.label.message ?? "")}`}
+                  {t(
+                    "questionBank.mcOptionErrorPrefix",
+                    { index: i + 1, message: String(optErr.label.message ?? "") },
+                    `الخيار ${i + 1}: ${String(optErr.label.message ?? "")}`,
+                  )}
                 </p>
               ),
           )}
@@ -128,14 +155,21 @@ export function MultipleChoiceEditor({
           disabled={fields.length >= 8}
           className="mt-1 w-fit"
         >
-          + إضافة خيار
+          {t("questionBank.mcAddOptionBtn", undefined, "+ إضافة خيار")}
         </Button>
       </div>
 
       {/* Correct option validation message */}
       {mcErrors.correctOptionId && (
         <p className="text-xs text-red-400">
-          {String(mcErrors.correctOptionId.message ?? "يجب تحديد الخيار الصحيح")}
+          {String(
+            mcErrors.correctOptionId.message ??
+              t(
+                "questionBank.mcSelectCorrectError",
+                undefined,
+                "يجب تحديد الخيار الصحيح",
+              ),
+          )}
         </p>
       )}
 
@@ -147,7 +181,7 @@ export function MultipleChoiceEditor({
             setValue("shuffleable", !!checked)
           }
         />
-        خلط الخيارات عشوائيًا
+        {t("questionBank.mcShuffleLabel", undefined, "خلط الخيارات عشوائيًا")}
       </label>
     </div>
   );

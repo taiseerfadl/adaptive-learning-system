@@ -1,11 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { useLanguage } from "@/context/language-context";
 import {
   Button,
   Checkbox,
@@ -42,18 +43,24 @@ import type { AuthorAssessmentView } from "@/services/assessment-service";
 
 // ─── Label maps ──────────────────────────────────────────────────────────────
 
-const ASSESSMENT_TYPE_LABELS: Record<AssessmentType, string> = {
-  placement_test: "اختبار تحديد مستوى",
-  short_quiz: "اختبار قصير",
-  exam: "اختبار شامل",
-  adaptive_test: "اختبار تكيّفي",
-};
+type TranslateFn = (
+  key: string,
+  vars?: Record<string, string | number>,
+  fallback?: string,
+) => string;
 
-const SELECTION_MODE_LABELS: Record<AssessmentSelectionMode, string> = {
-  fixed: "ثابت",
-  random: "عشوائي",
-  hybrid: "مختلط",
-};
+const ASSESSMENT_TYPE_OPTIONS: { value: AssessmentType; key: string; fallback: string }[] = [
+  { value: "placement_test", key: "assessmentBuilder.typePlacement", fallback: "اختبار تحديد مستوى" },
+  { value: "short_quiz", key: "assessmentBuilder.typeShortQuiz", fallback: "اختبار قصير" },
+  { value: "exam", key: "assessmentBuilder.typeExam", fallback: "اختبار شامل" },
+  { value: "adaptive_test", key: "assessmentBuilder.typeAdaptive", fallback: "اختبار تكيّفي" },
+];
+
+const SELECTION_MODE_OPTIONS: { value: AssessmentSelectionMode; key: string; fallback: string }[] = [
+  { value: "fixed", key: "assessmentBuilder.modeFixed", fallback: "ثابت" },
+  { value: "random", key: "assessmentBuilder.modeRandom", fallback: "عشوائي" },
+  { value: "hybrid", key: "assessmentBuilder.modeHybrid", fallback: "مختلط" },
+];
 
 // ─── Form schema (derived from createAssessmentInputSchema) ──────────────────
 
@@ -91,123 +98,145 @@ function parsePassingScorePercent(
   return { ok: true, ratio: Number((num / 100).toFixed(4)) };
 }
 
-const assessmentFormSchema = z
-  .object({
-    courseId: z.string(),
-    type: assessmentTypeSchema,
-    title: z.string(),
-    description: z.string(),
-    passingScorePercent: z.string(),
-    timeLimitMinutes: z.string(),
-    maxAttempts: z.string(),
-    allowRetake: z.boolean(),
-    retakeWaitHours: z.string(),
-    selectionMode: assessmentSelectionModeSchema,
-    shuffleQuestions: z.boolean(),
-    shuffleOptions: z.boolean(),
-  })
-  .superRefine((data, ctx) => {
-    const courseIdNum = data.courseId.trim() ? Number(data.courseId) : NaN;
-    if (!Number.isSafeInteger(courseIdNum) || courseIdNum <= 0) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["courseId"],
-        message: "يجب اختيار الدورة",
-      });
-    }
-
-    const passingParsed = parsePassingScorePercent(data.passingScorePercent);
-    if (!passingParsed.ok) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["passingScorePercent"],
-        message: "درجة النجاح يجب أن تكون رقمًا بين 0 و 100",
-      });
-    }
-
-    const timeLimitParsed = parseOptionalPositiveInt(data.timeLimitMinutes);
-    if (!timeLimitParsed.ok) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["timeLimitMinutes"],
-        message: "مدة الاختبار يجب أن تكون عددًا صحيحًا موجبًا",
-      });
-    }
-
-    const maxAttemptsParsed = parseOptionalPositiveInt(data.maxAttempts);
-    if (data.allowRetake && !maxAttemptsParsed.ok) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["maxAttempts"],
-        message: "عدد المحاولات يجب أن يكون عددًا صحيحًا موجبًا",
-      });
-    }
-
-    const retakeWaitParsed = parseOptionalRetakeWaitHours(data.retakeWaitHours);
-    if (data.allowRetake && !retakeWaitParsed.ok) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["retakeWaitHours"],
-        message: "مدة الانتظار يجب أن تكون عددًا صحيحًا بين 0 و 8760",
-      });
-    }
-
-    const candidate: Record<string, unknown> = {
-      courseId: Number.isSafeInteger(courseIdNum) ? courseIdNum : 0,
-      type: data.type,
-      title: data.title,
-      description:
-        data.description.trim().length > 0 ? data.description.trim() : null,
-      passingScore: passingParsed.ok ? passingParsed.ratio : 0.7,
-      timeLimitMinutes: timeLimitParsed.ok ? timeLimitParsed.value : null,
-      maxAttempts:
-        data.allowRetake && maxAttemptsParsed.ok
-          ? maxAttemptsParsed.value
-          : null,
-      allowRetake: data.allowRetake,
-      retakeWaitHours:
-        data.allowRetake && retakeWaitParsed.ok
-          ? retakeWaitParsed.value
-          : null,
-      selectionMode: data.selectionMode,
-      shuffleQuestions: data.shuffleQuestions,
-      shuffleOptions: data.shuffleOptions,
-    };
-
-    const parsed = createAssessmentInputSchema.safeParse(candidate);
-    if (!parsed.success) {
-      for (const issue of parsed.error.issues) {
-        const [field] = issue.path;
-        if (
-          field === "courseId" &&
-          (!Number.isSafeInteger(courseIdNum) || courseIdNum <= 0)
-        ) {
-          continue;
-        }
-        if (field === "passingScore") {
-          if (passingParsed.ok) {
-            ctx.addIssue({
-              ...issue,
-              path: ["passingScorePercent"],
-              message: "درجة النجاح يجب أن تكون رقمًا بين 0 و 100",
-            });
-          }
-          continue;
-        }
-        if (field === "timeLimitMinutes" && !timeLimitParsed.ok) continue;
-        if (field === "maxAttempts" && (!data.allowRetake || !maxAttemptsParsed.ok))
-          continue;
-        if (
-          field === "retakeWaitHours" &&
-          (!data.allowRetake || !retakeWaitParsed.ok)
-        )
-          continue;
-        ctx.addIssue(issue);
+function createAssessmentFormSchema(t: TranslateFn) {
+  return z
+    .object({
+      courseId: z.string(),
+      type: assessmentTypeSchema,
+      title: z.string(),
+      description: z.string(),
+      passingScorePercent: z.string(),
+      timeLimitMinutes: z.string(),
+      maxAttempts: z.string(),
+      allowRetake: z.boolean(),
+      retakeWaitHours: z.string(),
+      selectionMode: assessmentSelectionModeSchema,
+      shuffleQuestions: z.boolean(),
+      shuffleOptions: z.boolean(),
+    })
+    .superRefine((data, ctx) => {
+      const courseIdNum = data.courseId.trim() ? Number(data.courseId) : NaN;
+      if (!Number.isSafeInteger(courseIdNum) || courseIdNum <= 0) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["courseId"],
+          message: t("assessmentBuilder.errSelectCourse", undefined, "يجب اختيار الدورة"),
+        });
       }
-    }
-  });
 
-type AssessmentFormValues = z.infer<typeof assessmentFormSchema>;
+      const passingParsed = parsePassingScorePercent(data.passingScorePercent);
+      if (!passingParsed.ok) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["passingScorePercent"],
+          message: t(
+            "assessmentBuilder.errPassingScore",
+            undefined,
+            "درجة النجاح يجب أن تكون رقمًا بين 0 و 100",
+          ),
+        });
+      }
+
+      const timeLimitParsed = parseOptionalPositiveInt(data.timeLimitMinutes);
+      if (!timeLimitParsed.ok) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["timeLimitMinutes"],
+          message: t(
+            "assessmentBuilder.errTimeLimit",
+            undefined,
+            "مدة الاختبار يجب أن تكون عددًا صحيحًا موجبًا",
+          ),
+        });
+      }
+
+      const maxAttemptsParsed = parseOptionalPositiveInt(data.maxAttempts);
+      if (data.allowRetake && !maxAttemptsParsed.ok) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["maxAttempts"],
+          message: t(
+            "assessmentBuilder.errMaxAttempts",
+            undefined,
+            "عدد المحاولات يجب أن يكون عددًا صحيحًا موجبًا",
+          ),
+        });
+      }
+
+      const retakeWaitParsed = parseOptionalRetakeWaitHours(data.retakeWaitHours);
+      if (data.allowRetake && !retakeWaitParsed.ok) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["retakeWaitHours"],
+          message: t(
+            "assessmentBuilder.errRetakeWait",
+            undefined,
+            "مدة الانتظار يجب أن تكون عددًا صحيحًا بين 0 و 8760",
+          ),
+        });
+      }
+
+      const candidate: Record<string, unknown> = {
+        courseId: Number.isSafeInteger(courseIdNum) ? courseIdNum : 0,
+        type: data.type,
+        title: data.title,
+        description:
+          data.description.trim().length > 0 ? data.description.trim() : null,
+        passingScore: passingParsed.ok ? passingParsed.ratio : 0.7,
+        timeLimitMinutes: timeLimitParsed.ok ? timeLimitParsed.value : null,
+        maxAttempts:
+          data.allowRetake && maxAttemptsParsed.ok
+            ? maxAttemptsParsed.value
+            : null,
+        allowRetake: data.allowRetake,
+        retakeWaitHours:
+          data.allowRetake && retakeWaitParsed.ok
+            ? retakeWaitParsed.value
+            : null,
+        selectionMode: data.selectionMode,
+        shuffleQuestions: data.shuffleQuestions,
+        shuffleOptions: data.shuffleOptions,
+      };
+
+      const parsed = createAssessmentInputSchema.safeParse(candidate);
+      if (!parsed.success) {
+        for (const issue of parsed.error.issues) {
+          const [field] = issue.path;
+          if (
+            field === "courseId" &&
+            (!Number.isSafeInteger(courseIdNum) || courseIdNum <= 0)
+          ) {
+            continue;
+          }
+          if (field === "passingScore") {
+            if (passingParsed.ok) {
+              ctx.addIssue({
+                ...issue,
+                path: ["passingScorePercent"],
+                message: t(
+                  "assessmentBuilder.errPassingScore",
+                  undefined,
+                  "درجة النجاح يجب أن تكون رقمًا بين 0 و 100",
+                ),
+              });
+            }
+            continue;
+          }
+          if (field === "timeLimitMinutes" && !timeLimitParsed.ok) continue;
+          if (field === "maxAttempts" && (!data.allowRetake || !maxAttemptsParsed.ok))
+            continue;
+          if (
+            field === "retakeWaitHours" &&
+            (!data.allowRetake || !retakeWaitParsed.ok)
+          )
+            continue;
+          ctx.addIssue(issue);
+        }
+      }
+    });
+}
+
+type AssessmentFormValues = z.infer<ReturnType<typeof createAssessmentFormSchema>>;
 
 function createDefaultFormValues(): AssessmentFormValues {
   return {
@@ -247,8 +276,44 @@ function viewToFormValues(view: AuthorAssessmentView): AssessmentFormValues {
   };
 }
 
+function buildQuestionSelectionPayload(
+  selectionMode: AssessmentSelectionMode,
+  fixedQuestions?: FixedQuestionItemInput[],
+  randomRules?: RandomRuleInput[],
+) {
+  const supportsFixed =
+    selectionMode === "fixed" || selectionMode === "hybrid";
+  const supportsRandom =
+    selectionMode === "random" || selectionMode === "hybrid";
+
+  return {
+    ...(supportsFixed && fixedQuestions !== undefined
+      ? {
+          fixedQuestions: fixedQuestions.map((fq, idx) => ({
+            questionId: fq.questionId,
+            orderIndex: idx + 1,
+            points: fq.points,
+          })),
+        }
+      : {}),
+    ...(supportsRandom && randomRules !== undefined
+      ? {
+          randomRules: randomRules.map((rr) => ({
+            conceptId: rr.conceptId ?? null,
+            difficulty: rr.difficulty ?? null,
+            questionType: rr.questionType ?? null,
+            questionCount: rr.questionCount,
+            pointsPerQuestion: rr.pointsPerQuestion,
+          })),
+        }
+      : {}),
+  };
+}
+
 function buildCreateAssessmentBody(
   values: AssessmentFormValues,
+  fixedQuestions?: FixedQuestionItemInput[],
+  randomRules?: RandomRuleInput[],
 ): CreateAssessmentInput {
   const passingParsed = parsePassingScorePercent(values.passingScorePercent);
   const timeLimitParsed = parseOptionalPositiveInt(values.timeLimitMinutes);
@@ -275,6 +340,11 @@ function buildCreateAssessmentBody(
     selectionMode: values.selectionMode,
     shuffleQuestions: values.shuffleQuestions,
     shuffleOptions: values.shuffleOptions,
+    ...buildQuestionSelectionPayload(
+      values.selectionMode,
+      fixedQuestions,
+      randomRules,
+    ),
   };
 }
 
@@ -298,10 +368,6 @@ function buildUpdateAssessmentBody(
   const passingParsed = parsePassingScorePercent(values.passingScorePercent);
   const maxAttemptsParsed = parseOptionalPositiveInt(values.maxAttempts);
   const retakeWaitParsed = parseOptionalRetakeWaitHours(values.retakeWaitHours);
-  const supportsFixed =
-    values.selectionMode === "fixed" || values.selectionMode === "hybrid";
-  const supportsRandom =
-    values.selectionMode === "random" || values.selectionMode === "hybrid";
 
   return {
     type: values.type,
@@ -322,47 +388,48 @@ function buildUpdateAssessmentBody(
     selectionMode: values.selectionMode,
     shuffleQuestions: values.shuffleQuestions,
     shuffleOptions: values.shuffleOptions,
-    ...(supportsFixed && fixedQuestions !== undefined
-      ? {
-          fixedQuestions: fixedQuestions.map((fq, idx) => ({
-            questionId: fq.questionId,
-            orderIndex: idx + 1,
-            points: fq.points,
-          })),
-        }
-      : {}),
-    ...(supportsRandom && randomRules !== undefined
-      ? {
-          randomRules: randomRules.map((rr) => ({
-            conceptId: rr.conceptId ?? null,
-            difficulty: rr.difficulty ?? null,
-            questionType: rr.questionType ?? null,
-            questionCount: rr.questionCount,
-            pointsPerQuestion: rr.pointsPerQuestion,
-          })),
-        }
-      : {}),
+    ...buildQuestionSelectionPayload(
+      values.selectionMode,
+      fixedQuestions,
+      randomRules,
+    ),
   };
 }
 
-function getSubmitErrorMessage(status: number, isEditMode: boolean): string {
+function getSubmitErrorMessage(
+  status: number,
+  isEditMode: boolean,
+  t: TranslateFn,
+): string {
   switch (status) {
     case 401:
-      return "يجب تسجيل الدخول للقيام بهذا الإجراء";
+      return t("assessmentBuilder.submitErr401", undefined, "يجب تسجيل الدخول للقيام بهذا الإجراء");
     case 403:
       return isEditMode
-        ? "ليس لديك صلاحية لتعديل هذا الاختبار"
-        : "ليس لديك صلاحية لإنشاء الاختبارات";
+        ? t("assessmentBuilder.submitErr403Edit", undefined, "ليس لديك صلاحية لتعديل هذا الاختبار")
+        : t("assessmentBuilder.submitErr403Create", undefined, "ليس لديك صلاحية لإنشاء الاختبارات");
     case 404:
-      return "الاختبار المطلوب غير موجود أو تم حذفه";
+      return t("assessmentBuilder.submitErr404", undefined, "الاختبار المطلوب غير موجود أو تم حذفه");
     case 400:
-      return "بيانات الاختبار غير صحيحة، تحقق من الحقول";
+      return t("assessmentBuilder.submitErr400", undefined, "بيانات الاختبار غير صحيحة، تحقق من الحقول");
     case 409:
-      return "لا يمكن تعديل بعض الحقول بعد وجود محاولات مسجلة";
+      return t(
+        "assessmentBuilder.submitErr409",
+        undefined,
+        "لا يمكن تعديل بعض الحقول بعد وجود محاولات مسجلة",
+      );
     default:
       return isEditMode
-        ? "حدث خطأ في الخادم أثناء تحديث الاختبار، يرجى المحاولة مرة أخرى"
-        : "حدث خطأ في الخادم أثناء إنشاء الاختبار، يرجى المحاولة مرة أخرى";
+        ? t(
+            "assessmentBuilder.submitErrDefaultEdit",
+            undefined,
+            "حدث خطأ في الخادم أثناء تحديث الاختبار، يرجى المحاولة مرة أخرى",
+          )
+        : t(
+            "assessmentBuilder.submitErrDefaultCreate",
+            undefined,
+            "حدث خطأ في الخادم أثناء إنشاء الاختبار، يرجى المحاولة مرة أخرى",
+          );
   }
 }
 
@@ -381,6 +448,7 @@ export function AssessmentForm({
   assessmentId,
   returnPath = "/instructor/assessments",
 }: AssessmentFormProps) {
+  const { t } = useLanguage();
   const isEditMode = mode === "edit";
   const isValidAssessmentId =
     typeof assessmentId === "number" &&
@@ -436,6 +504,11 @@ export function AssessmentForm({
     };
   }, []);
 
+  const formResolver = useMemo(
+    () => zodResolver(createAssessmentFormSchema(t)),
+    [t],
+  );
+
   const {
     register,
     watch,
@@ -444,7 +517,7 @@ export function AssessmentForm({
     handleSubmit,
     formState: { errors },
   } = useForm<AssessmentFormValues>({
-    resolver: zodResolver(assessmentFormSchema),
+    resolver: formResolver,
     defaultValues: createDefaultFormValues(),
   });
 
@@ -533,6 +606,7 @@ export function AssessmentForm({
 
   const isLockedByAttempts = isEditMode && attemptsCount > 0;
   const selectedCourseId = watch("courseId");
+  const hasSelectedCourse = Number(selectedCourseId) > 0;
   const selectedType = watch("type");
   const selectedMode = watch("selectionMode");
   const selectedCourseConcepts =
@@ -546,11 +620,15 @@ export function AssessmentForm({
       values.selectionMode === "fixed" || values.selectionMode === "hybrid";
     const supportsRandom =
       values.selectionMode === "random" || values.selectionMode === "hybrid";
-    if (isEditMode && !isLockedByAttempts && supportsFixed) {
+    if (!isLockedByAttempts && supportsFixed) {
       const seen = new Set<number>();
       for (const fq of fixedQuestions) {
         if (seen.has(fq.questionId)) {
-          const msg = "لا يمكن تكرار نفس السؤال في الاختبار";
+          const msg = t(
+            "assessmentBuilder.errDuplicateFixedQuestion",
+            undefined,
+            "لا يمكن تكرار نفس السؤال في الاختبار",
+          );
           setFixedQuestionsError(msg);
           setToastMsg(msg);
           setToastVariant("destructive");
@@ -563,7 +641,11 @@ export function AssessmentForm({
           fq.points <= 0 ||
           fq.points > 1000
         ) {
-          const msg = "يجب أن تكون درجة كل سؤال أكبر من صفر ولا تتجاوز 1000";
+          const msg = t(
+            "assessmentBuilder.errFixedQuestionPoints",
+            undefined,
+            "يجب أن تكون درجة كل سؤال أكبر من صفر ولا تتجاوز 1000",
+          );
           setFixedQuestionsError(msg);
           setToastMsg(msg);
           setToastVariant("destructive");
@@ -574,9 +656,13 @@ export function AssessmentForm({
       setFixedQuestionsError(undefined);
     }
 
-    if (isEditMode && !isLockedByAttempts && supportsRandom) {
+    if (!isLockedByAttempts && supportsRandom) {
       if (randomRules.length > 15) {
-        const msg = "عدد القواعد العشوائية يجب ألا يتجاوز 15";
+        const msg = t(
+          "assessmentBuilder.errMaxRandomRules",
+          undefined,
+          "عدد القواعد العشوائية يجب ألا يتجاوز 15",
+        );
         setRandomRulesError(msg);
         setToastMsg(msg);
         setToastVariant("destructive");
@@ -595,7 +681,11 @@ export function AssessmentForm({
         if (!parsedRule.success) {
           const msg =
             parsedRule.error.issues[0]?.message ??
-            "تحقق من قيم القواعد العشوائية";
+            t(
+              "assessmentBuilder.errInvalidRandomRule",
+              undefined,
+              "تحقق من قيم القواعد العشوائية",
+            );
           setRandomRulesError(msg);
           setToastMsg(msg);
           setToastVariant("destructive");
@@ -604,7 +694,11 @@ export function AssessmentForm({
         }
         const sig = `${rr.conceptId ?? "all"}::${rr.difficulty ?? "all"}::${rr.questionType ?? "all"}`;
         if (seenSigs.has(sig)) {
-          const msg = "لا يمكن تكرار قاعدة عشوائية بنفس المفهوم والفلاتر";
+          const msg = t(
+            "assessmentBuilder.errDuplicateRandomRule",
+            undefined,
+            "لا يمكن تكرار قاعدة عشوائية بنفس المفهوم والفلاتر",
+          );
           setRandomRulesError(msg);
           setToastMsg(msg);
           setToastVariant("destructive");
@@ -632,7 +726,11 @@ export function AssessmentForm({
             supportsFixed ? fixedQuestions : undefined,
             supportsRandom ? randomRules : undefined,
           )
-        : buildCreateAssessmentBody(values);
+        : buildCreateAssessmentBody(
+            values,
+            supportsFixed ? fixedQuestions : undefined,
+            supportsRandom ? randomRules : undefined,
+          );
 
       const res = await fetch(url, {
         method,
@@ -644,7 +742,7 @@ export function AssessmentForm({
       });
 
       if (!res.ok) {
-        setToastMsg(getSubmitErrorMessage(res.status, isEditMode));
+        setToastMsg(getSubmitErrorMessage(res.status, isEditMode, t));
         setToastVariant("destructive");
         setToastOpen(true);
         return;
@@ -653,8 +751,8 @@ export function AssessmentForm({
       succeeded = true;
       setToastMsg(
         isEditMode
-          ? "تم تحديث الاختبار بنجاح"
-          : "تم إنشاء الاختبار كمسودة بنجاح",
+          ? t("assessmentBuilder.submitSuccessEdit", undefined, "تم تحديث الاختبار بنجاح")
+          : t("assessmentBuilder.submitSuccessCreate", undefined, "تم إنشاء الاختبار كمسودة بنجاح"),
       );
       setToastVariant("success");
       setToastOpen(true);
@@ -663,7 +761,13 @@ export function AssessmentForm({
         1200,
       );
     } catch {
-      setToastMsg("حدث خطأ في الاتصال، يرجى المحاولة مرة أخرى");
+      setToastMsg(
+        t(
+          "assessmentBuilder.submitNetworkError",
+          undefined,
+          "حدث خطأ في الاتصال، يرجى المحاولة مرة أخرى",
+        ),
+      );
       setToastVariant("destructive");
       setToastOpen(true);
     } finally {
@@ -679,10 +783,10 @@ export function AssessmentForm({
     return (
       <div className="flex flex-col items-center justify-center gap-4 py-24 text-center">
         <p className="text-lg font-semibold text-[var(--color-text)]">
-          معرّف الاختبار غير صالح
+          {t("assessmentBuilder.invalidId", undefined, "معرّف الاختبار غير صالح")}
         </p>
         <Button variant="outline" onClick={() => router.push(returnPath)}>
-          العودة إلى الاختبارات
+          {t("assessmentBuilder.backToAssessments", undefined, "العودة إلى الاختبارات")}
         </Button>
       </div>
     );
@@ -691,7 +795,11 @@ export function AssessmentForm({
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-24 text-center">
         <p className="text-lg font-semibold text-[var(--color-text)]">
-          يجب تسجيل الدخول للوصول إلى هذه الصفحة
+          {t(
+            "assessmentBuilder.authRequired",
+            undefined,
+            "يجب تسجيل الدخول للوصول إلى هذه الصفحة",
+          )}
         </p>
       </div>
     );
@@ -700,7 +808,11 @@ export function AssessmentForm({
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-24 text-center">
         <p className="text-lg font-semibold text-[var(--color-text)]">
-          ليس لديك صلاحية الوصول إلى هذه الصفحة
+          {t(
+            "assessmentBuilder.forbidden",
+            undefined,
+            "ليس لديك صلاحية الوصول إلى هذه الصفحة",
+          )}
         </p>
       </div>
     );
@@ -709,10 +821,14 @@ export function AssessmentForm({
     return (
       <div className="flex flex-col items-center justify-center gap-4 py-24 text-center">
         <p className="text-lg font-semibold text-[var(--color-text)]">
-          الاختبار المطلوب غير موجود أو تم حذفه
+          {t(
+            "assessmentBuilder.notFound",
+            undefined,
+            "الاختبار المطلوب غير موجود أو تم حذفه",
+          )}
         </p>
         <Button variant="outline" onClick={() => router.push(returnPath)}>
-          العودة إلى الاختبارات
+          {t("assessmentBuilder.backToAssessments", undefined, "العودة إلى الاختبارات")}
         </Button>
       </div>
     );
@@ -721,13 +837,17 @@ export function AssessmentForm({
     return (
       <div className="flex flex-col items-center justify-center gap-4 py-24 text-center">
         <p className="text-lg font-semibold text-[var(--color-text)]">
-          تعذّر تحميل بيانات الاختبار
+          {t(
+            "assessmentBuilder.fetchError",
+            undefined,
+            "تعذّر تحميل بيانات الاختبار",
+          )}
         </p>
         <Button
           variant="outline"
           onClick={() => setAssessmentFetchTick((t) => t + 1)}
         >
-          إعادة المحاولة
+          {t("assessmentBuilder.retry", undefined, "إعادة المحاولة")}
         </Button>
       </div>
     );
@@ -752,15 +872,20 @@ export function AssessmentForm({
         {/* ── Page header ── */}
         <div className="flex items-center justify-between">
           <h1 className="text-2xl font-bold text-[var(--color-text)]">
-            {isEditMode ? "تعديل الاختبار" : "إنشاء اختبار جديد"}
+            {isEditMode
+              ? t("assessmentBuilder.editTitle", undefined, "تعديل الاختبار")
+              : t("assessmentBuilder.createTitle", undefined, "إنشاء اختبار جديد")}
           </h1>
         </div>
 
         {/* ── Attempts lock notice ── */}
         {isLockedByAttempts && (
           <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
-            يوجد {attemptsCount} محاولة مسجلة على هذا الاختبار؛ تم قفل الإعدادات
-            الأساسية، ويُسمح بتعديل العنوان والوصف والمدة الزمنية فقط.
+            {t(
+              "assessmentBuilder.lockedByAttemptsNotice",
+              { count: attemptsCount },
+              `يوجد ${attemptsCount} محاولة مسجلة على هذا الاختبار؛ تم قفل الإعدادات الأساسية، ويُسمح بتعديل العنوان والوصف والمدة الزمنية فقط.`,
+            )}
           </div>
         )}
 
@@ -769,14 +894,19 @@ export function AssessmentForm({
           {/* Course */}
           <div className="flex flex-col gap-1">
             <label className="text-sm font-medium text-[var(--color-text)]">
-              الدورة <span className="text-red-400">*</span>
+              {t("assessmentBuilder.courseLabel", undefined, "الدورة")}{" "}
+              <span className="text-red-400">*</span>
             </label>
             {coursesLoading ? (
               <Skeleton className="h-10 w-full" />
             ) : coursesError ? (
               <div className="flex items-center justify-between gap-2 rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2">
                 <span className="text-xs text-red-400">
-                  تعذّر تحميل الدورات
+                  {t(
+                    "assessmentBuilder.coursesLoadError",
+                    undefined,
+                    "تعذّر تحميل الدورات",
+                  )}
                 </span>
                 <Button
                   type="button"
@@ -784,7 +914,7 @@ export function AssessmentForm({
                   size="sm"
                   onClick={refetchCourses}
                 >
-                  إعادة المحاولة
+                  {t("assessmentBuilder.retry", undefined, "إعادة المحاولة")}
                 </Button>
               </div>
             ) : (
@@ -793,6 +923,12 @@ export function AssessmentForm({
                 disabled={isEditMode || courses.length === 0 || submitting}
                 onValueChange={(v) => {
                   if (isEditMode) return;
+                  if (v !== selectedCourseId) {
+                    setFixedQuestions([]);
+                    setFixedQuestionsError(undefined);
+                    setRandomRules([]);
+                    setRandomRulesError(undefined);
+                  }
                   setValue("courseId", v, { shouldValidate: true });
                 }}
               >
@@ -800,8 +936,16 @@ export function AssessmentForm({
                   <SelectValue
                     placeholder={
                       courses.length === 0
-                        ? "لا توجد دورات متاحة"
-                        : "اختر الدورة"
+                        ? t(
+                            "assessmentBuilder.noCoursesAvailable",
+                            undefined,
+                            "لا توجد دورات متاحة",
+                          )
+                        : t(
+                            "assessmentBuilder.selectCoursePlaceholder",
+                            undefined,
+                            "اختر الدورة",
+                          )
                     }
                   />
                 </SelectTrigger>
@@ -819,7 +963,11 @@ export function AssessmentForm({
             )}
             {isEditMode && (
               <p className="text-xs text-[var(--color-text-muted)]">
-                الدورة للقراءة فقط ولا يمكن تغييرها بعد إنشاء الاختبار
+                {t(
+                  "assessmentBuilder.courseReadonlyHint",
+                  undefined,
+                  "الدورة للقراءة فقط ولا يمكن تغييرها بعد إنشاء الاختبار",
+                )}
               </p>
             )}
             {errors.courseId && (
@@ -830,7 +978,8 @@ export function AssessmentForm({
           {/* Assessment type */}
           <div className="flex flex-col gap-1">
             <label className="text-sm font-medium text-[var(--color-text)]">
-              نوع الاختبار <span className="text-red-400">*</span>
+              {t("assessmentBuilder.typeLabel", undefined, "نوع الاختبار")}{" "}
+              <span className="text-red-400">*</span>
             </label>
             <Select
               value={selectedType}
@@ -841,9 +990,9 @@ export function AssessmentForm({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {Object.entries(ASSESSMENT_TYPE_LABELS).map(([k, label]) => (
-                  <SelectItem key={k} value={k}>
-                    {label}
+                {ASSESSMENT_TYPE_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {t(opt.key, undefined, opt.fallback)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -860,12 +1009,17 @@ export function AssessmentForm({
             htmlFor="assessment-title"
             className="text-sm font-medium text-[var(--color-text)]"
           >
-            عنوان الاختبار <span className="text-red-400">*</span>
+            {t("assessmentBuilder.titleLabel", undefined, "عنوان الاختبار")}{" "}
+            <span className="text-red-400">*</span>
           </label>
           <Input
             id="assessment-title"
             type="text"
-            placeholder="أدخل عنوان الاختبار…"
+            placeholder={t(
+              "assessmentBuilder.titlePlaceholder",
+              undefined,
+              "أدخل عنوان الاختبار…",
+            )}
             disabled={submitting}
             {...register("title")}
           />
@@ -880,12 +1034,16 @@ export function AssessmentForm({
             htmlFor="assessment-description"
             className="text-sm font-medium text-[var(--color-text)]"
           >
-            الوصف (اختياري)
+            {t("assessmentBuilder.descriptionLabel", undefined, "الوصف (اختياري)")}
           </label>
           <textarea
             id="assessment-description"
             rows={3}
-            placeholder="أدخل وصفًا مختصرًا للاختبار…"
+            placeholder={t(
+              "assessmentBuilder.descriptionPlaceholder",
+              undefined,
+              "أدخل وصفًا مختصرًا للاختبار…",
+            )}
             disabled={submitting}
             {...register("description")}
             className="w-full resize-y rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] focus:outline-none focus:ring-2 focus:ring-blue-500/50"
@@ -902,7 +1060,8 @@ export function AssessmentForm({
               htmlFor="passing-score"
               className="text-sm font-medium text-[var(--color-text)]"
             >
-              درجة النجاح (%) <span className="text-red-400">*</span>
+              {t("assessmentBuilder.passingScoreLabel", undefined, "درجة النجاح (%)")}{" "}
+              <span className="text-red-400">*</span>
             </label>
             <Input
               id="passing-score"
@@ -925,7 +1084,11 @@ export function AssessmentForm({
               htmlFor="time-limit"
               className="text-sm font-medium text-[var(--color-text)]"
             >
-              مدة الاختبار بالدقائق (اختياري)
+              {t(
+                "assessmentBuilder.timeLimitLabel",
+                undefined,
+                "مدة الاختبار بالدقائق (اختياري)",
+              )}
             </label>
             <Input
               id="time-limit"
@@ -933,7 +1096,11 @@ export function AssessmentForm({
               min={1}
               max={1440}
               step={1}
-              placeholder="بدون حد زمني"
+              placeholder={t(
+                "assessmentBuilder.noTimeLimitPlaceholder",
+                undefined,
+                "بدون حد زمني",
+              )}
               disabled={submitting}
               {...register("timeLimitMinutes")}
             />
@@ -959,7 +1126,7 @@ export function AssessmentForm({
                 }
               }}
             />
-            السماح بإعادة الاختبار
+            {t("assessmentBuilder.allowRetakeLabel", undefined, "السماح بإعادة الاختبار")}
           </label>
 
           {watch("allowRetake") && (
@@ -969,7 +1136,11 @@ export function AssessmentForm({
                   htmlFor="max-attempts"
                   className="text-sm font-medium text-[var(--color-text)]"
                 >
-                  عدد المحاولات (اختياري)
+                  {t(
+                    "assessmentBuilder.maxAttemptsLabel",
+                    undefined,
+                    "عدد المحاولات (اختياري)",
+                  )}
                 </label>
                 <Input
                   id="max-attempts"
@@ -977,7 +1148,11 @@ export function AssessmentForm({
                   min={1}
                   max={100}
                   step={1}
-                  placeholder="غير محدود"
+                  placeholder={t(
+                    "assessmentBuilder.unlimitedPlaceholder",
+                    undefined,
+                    "غير محدود",
+                  )}
                   disabled={submitting || isLockedByAttempts}
                   {...register("maxAttempts")}
                 />
@@ -993,7 +1168,11 @@ export function AssessmentForm({
                   htmlFor="retake-wait-hours"
                   className="text-sm font-medium text-[var(--color-text)]"
                 >
-                  مدة الانتظار بين المحاولات (بالساعات)
+                  {t(
+                    "assessmentBuilder.retakeWaitHoursLabel",
+                    undefined,
+                    "مدة الانتظار بين المحاولات (بالساعات)",
+                  )}
                 </label>
                 <Input
                   id="retake-wait-hours"
@@ -1001,7 +1180,11 @@ export function AssessmentForm({
                   min={0}
                   max={8760}
                   step={1}
-                  placeholder="بلا انتظار"
+                  placeholder={t(
+                    "assessmentBuilder.noWaitPlaceholder",
+                    undefined,
+                    "بلا انتظار",
+                  )}
                   disabled={submitting || isLockedByAttempts}
                   {...register("retakeWaitHours")}
                 />
@@ -1019,7 +1202,7 @@ export function AssessmentForm({
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-1">
             <label className="text-sm font-medium text-[var(--color-text)]">
-              وضع الاختيار
+              {t("assessmentBuilder.selectionModeLabel", undefined, "وضع الاختيار")}
             </label>
             <Select
               value={selectedMode}
@@ -1032,9 +1215,9 @@ export function AssessmentForm({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {Object.entries(SELECTION_MODE_LABELS).map(([k, label]) => (
-                  <SelectItem key={k} value={k}>
-                    {label}
+                {SELECTION_MODE_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {t(opt.key, undefined, opt.fallback)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -1055,7 +1238,7 @@ export function AssessmentForm({
                   setValue("shuffleQuestions", !!checked)
                 }
               />
-              خلط الأسئلة
+              {t("assessmentBuilder.shuffleQuestionsLabel", undefined, "خلط الأسئلة")}
             </label>
             <label className="flex w-fit cursor-pointer items-center gap-2 text-sm text-[var(--color-text)]">
               <Checkbox
@@ -1065,13 +1248,13 @@ export function AssessmentForm({
                   setValue("shuffleOptions", !!checked)
                 }
               />
-              خلط الخيارات
+              {t("assessmentBuilder.shuffleOptionsLabel", undefined, "خلط الخيارات")}
             </label>
           </div>
         </div>
 
-        {/* ── Fixed questions picker (edit mode, fixed/hybrid) ── */}
-        {isEditMode &&
+        {/* ── Fixed questions picker (fixed/hybrid) ── */}
+        {hasSelectedCourse &&
           (selectedMode === "fixed" || selectedMode === "hybrid") && (
             <FixedQuestionsPicker
               courseId={Number(selectedCourseId) || 0}
@@ -1085,8 +1268,8 @@ export function AssessmentForm({
             />
           )}
 
-        {/* ── Random rules editor (edit mode, random/hybrid) ── */}
-        {isEditMode &&
+        {/* ── Random rules editor (random/hybrid) ── */}
+        {hasSelectedCourse &&
           (selectedMode === "random" || selectedMode === "hybrid") && (
             <RandomRulesEditor
               courseId={Number(selectedCourseId) || 0}
@@ -1109,7 +1292,7 @@ export function AssessmentForm({
             onClick={() => router.push(returnPath)}
             disabled={submitting}
           >
-            إلغاء
+            {t("assessmentBuilder.cancelBtn", undefined, "إلغاء")}
           </Button>
           <Button
             type="submit"
@@ -1122,10 +1305,10 @@ export function AssessmentForm({
             }
           >
             {submitting
-              ? "جارٍ الحفظ…"
+              ? t("assessmentBuilder.savingBtn", undefined, "جارٍ الحفظ…")
               : isEditMode
-                ? "حفظ التعديلات"
-                : "حفظ الاختبار"}
+                ? t("assessmentBuilder.saveChangesBtn", undefined, "حفظ التعديلات")
+                : t("assessmentBuilder.saveAssessmentBtn", undefined, "حفظ الاختبار")}
           </Button>
         </div>
       </form>
@@ -1138,7 +1321,9 @@ export function AssessmentForm({
       >
         <div className="flex flex-col gap-1">
           <ToastTitle>
-            {toastVariant === "success" ? "نجاح" : "خطأ"}
+            {toastVariant === "success"
+              ? t("assessmentBuilder.toastSuccessTitle", undefined, "نجاح")
+              : t("assessmentBuilder.toastErrorTitle", undefined, "خطأ")}
           </ToastTitle>
           <ToastDescription>{toastMsg}</ToastDescription>
         </div>

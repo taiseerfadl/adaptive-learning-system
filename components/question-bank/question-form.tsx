@@ -48,6 +48,31 @@ import type {
   QuestionBankType,
   QuestionDifficulty,
 } from "@/types/question-bank";
+import { useLanguage } from "@/context/language-context";
+
+const TYPE_KEYS: Record<QuestionBankType, string> = {
+  multiple_choice: "questionBank.typeMultipleChoice",
+  true_false: "questionBank.typeTrueFalse",
+  fill_blank: "questionBank.typeFillBlank",
+  matching: "questionBank.typeMatching",
+  ordering: "questionBank.typeOrdering",
+  essay: "questionBank.typeEssay",
+};
+
+const DIFFICULTY_KEYS: Record<QuestionDifficulty, string> = {
+  easy: "questionBank.diffEasy",
+  medium: "questionBank.diffMedium",
+  hard: "questionBank.diffHard",
+};
+
+const BLOOM_KEYS: Record<BloomLevel, string> = {
+  remember: "questionBank.bloomRemember",
+  understand: "questionBank.bloomUnderstand",
+  apply: "questionBank.bloomApply",
+  analyze: "questionBank.bloomAnalyze",
+  evaluate: "questionBank.bloomEvaluate",
+  create: "questionBank.bloomCreate",
+};
 
 export type { QuestionFormValues } from "@/lib/question-bank/form-schema";
 
@@ -66,6 +91,7 @@ export function QuestionForm({
   questionId,
   returnPath = "/instructor/questions",
 }: QuestionFormProps) {
+  const { t } = useLanguage();
   const isEditMode = mode === "edit";
   const isValidQuestionId =
     typeof questionId === "number" &&
@@ -208,7 +234,13 @@ export function QuestionForm({
 
     const primaryErrorCourses = getPrimaryCourseErrors();
     if (primaryErrorCourses.length > 0) {
-      setToastMsg("يجب تحديد مفهوم رئيسي واحد بالضبط لكل دورة محددة");
+      setToastMsg(
+        t(
+          "questionBank.errPrimaryConcept",
+          undefined,
+          "يجب تحديد مفهوم رئيسي واحد بالضبط لكل دورة محددة",
+        ),
+      );
       setToastVariant("destructive");
       setToastOpen(true);
       return;
@@ -237,7 +269,9 @@ export function QuestionForm({
       });
 
       if (res.status === 401) {
-        setToastMsg("يجب تسجيل الدخول للقيام بهذا الإجراء");
+        setToastMsg(
+          t("questionBank.err401", undefined, "يجب تسجيل الدخول للقيام بهذا الإجراء"),
+        );
         setToastVariant("destructive");
         setToastOpen(true);
         return;
@@ -245,21 +279,41 @@ export function QuestionForm({
       if (res.status === 403) {
         setToastMsg(
           isEditMode
-            ? "ليس لديك صلاحية لتعديل هذا السؤال"
-            : "ليس لديك صلاحية لإنشاء الأسئلة",
+            ? t(
+                "questionBank.err403Edit",
+                undefined,
+                "ليس لديك صلاحية لتعديل هذا السؤال",
+              )
+            : t(
+                "questionBank.err403Create",
+                undefined,
+                "ليس لديك صلاحية لإنشاء الأسئلة",
+              ),
         );
         setToastVariant("destructive");
         setToastOpen(true);
         return;
       }
       if (res.status === 404 && isEditMode) {
-        setToastMsg("السؤال المطلوب غير موجود أو تم حذفه");
+        setToastMsg(
+          t(
+            "questionBank.err404Deleted",
+            undefined,
+            "السؤال المطلوب غير موجود أو تم حذفه",
+          ),
+        );
         setToastVariant("destructive");
         setToastOpen(true);
         return;
       }
       if (res.status === 400 || !res.ok) {
-        setToastMsg("بيانات السؤال غير صحيحة، تحقق من الحقول");
+        setToastMsg(
+          t(
+            "questionBank.err400",
+            undefined,
+            "بيانات السؤال غير صحيحة، تحقق من الحقول",
+          ),
+        );
         setToastVariant("destructive");
         setToastOpen(true);
         return;
@@ -267,7 +321,9 @@ export function QuestionForm({
 
       succeeded = true;
       setToastMsg(
-        isEditMode ? "تم تحديث السؤال بنجاح" : "تم إنشاء السؤال بنجاح",
+        isEditMode
+          ? t("questionBank.updateSuccess", undefined, "تم تحديث السؤال بنجاح")
+          : t("questionBank.createSuccess", undefined, "تم إنشاء السؤال بنجاح"),
       );
       setToastVariant("success");
       setToastOpen(true);
@@ -276,7 +332,13 @@ export function QuestionForm({
         1200,
       );
     } catch {
-      setToastMsg("حدث خطأ في الاتصال، يرجى المحاولة مرة أخرى");
+      setToastMsg(
+        t(
+          "questionBank.networkError",
+          undefined,
+          "حدث خطأ في الاتصال، يرجى المحاولة مرة أخرى",
+        ),
+      );
       setToastVariant("destructive");
       setToastOpen(true);
     } finally {
@@ -292,10 +354,10 @@ export function QuestionForm({
     return (
       <div className="flex flex-col items-center justify-center gap-4 py-24 text-center">
         <p className="text-lg font-semibold text-[var(--color-text)]">
-          معرّف السؤال غير صالح
+          {t("questionBank.invalidId", undefined, "معرّف السؤال غير صالح")}
         </p>
         <Button variant="outline" onClick={() => router.push(returnPath)}>
-          العودة إلى بنك الأسئلة
+          {t("questionBank.backToBank", undefined, "العودة إلى بنك الأسئلة")}
         </Button>
       </div>
     );
@@ -304,7 +366,11 @@ export function QuestionForm({
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-24 text-center">
         <p className="text-lg font-semibold text-[var(--color-text)]">
-          يجب تسجيل الدخول للوصول إلى هذه الصفحة
+          {t(
+            "questionBank.authRequiredPage",
+            undefined,
+            "يجب تسجيل الدخول للوصول إلى هذه الصفحة",
+          )}
         </p>
       </div>
     );
@@ -313,7 +379,11 @@ export function QuestionForm({
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-24 text-center">
         <p className="text-lg font-semibold text-[var(--color-text)]">
-          ليس لديك صلاحية الوصول إلى هذه الصفحة
+          {t(
+            "questionBank.forbiddenPage",
+            undefined,
+            "ليس لديك صلاحية الوصول إلى هذه الصفحة",
+          )}
         </p>
       </div>
     );
@@ -322,10 +392,14 @@ export function QuestionForm({
     return (
       <div className="flex flex-col items-center justify-center gap-4 py-24 text-center">
         <p className="text-lg font-semibold text-[var(--color-text)]">
-          السؤال المطلوب غير موجود أو تم حذفه
+          {t(
+            "questionBank.err404Deleted",
+            undefined,
+            "السؤال المطلوب غير موجود أو تم حذفه",
+          )}
         </p>
         <Button variant="outline" onClick={() => router.push(returnPath)}>
-          العودة إلى بنك الأسئلة
+          {t("questionBank.backToBank", undefined, "العودة إلى بنك الأسئلة")}
         </Button>
       </div>
     );
@@ -334,13 +408,17 @@ export function QuestionForm({
     return (
       <div className="flex flex-col items-center justify-center gap-4 py-24 text-center">
         <p className="text-lg font-semibold text-[var(--color-text)]">
-          تعذّر تحميل بيانات السؤال
+          {t(
+            "questionBank.fetchQuestionError",
+            undefined,
+            "تعذّر تحميل بيانات السؤال",
+          )}
         </p>
         <Button
           variant="outline"
           onClick={() => setQuestionFetchTick((t) => t + 1)}
         >
-          إعادة المحاولة
+          {t("questionBank.retryBtn", undefined, "إعادة المحاولة")}
         </Button>
       </div>
     );
@@ -365,17 +443,23 @@ export function QuestionForm({
         {/* ── Page header ── */}
         <div className="flex items-center justify-between">
           <h1 className="text-2xl font-bold text-[var(--color-text)]">
-            {isEditMode ? "تعديل السؤال" : "إنشاء سؤال جديد"}
+            {isEditMode
+              ? t("questionBank.editTitle", undefined, "تعديل السؤال")
+              : t("questionBank.createTitle", undefined, "إنشاء سؤال جديد")}
           </h1>
           <Badge variant="default">
-            {TYPE_LABELS[questionType] ?? questionType}
+            {t(
+              TYPE_KEYS[questionType],
+              undefined,
+              TYPE_LABELS[questionType] ?? questionType,
+            )}
           </Badge>
         </div>
 
         {/* ── Question type selector ── */}
         <div className="flex flex-col gap-1">
           <label className="text-sm font-medium text-[var(--color-text)]">
-            نوع السؤال
+            {t("questionBank.questionTypeLabel", undefined, "نوع السؤال")}
           </label>
           <Select
             value={questionType}
@@ -390,17 +474,20 @@ export function QuestionForm({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="multiple_choice">اختيار متعدد</SelectItem>
-              <SelectItem value="true_false">صح/خطأ</SelectItem>
-              <SelectItem value="ordering">ترتيب</SelectItem>
-              <SelectItem value="fill_blank">ملء الفراغ</SelectItem>
-              <SelectItem value="matching">مطابقة</SelectItem>
-              <SelectItem value="essay">مقال</SelectItem>
+              {(Object.keys(TYPE_KEYS) as QuestionBankType[]).map((k) => (
+                <SelectItem key={k} value={k}>
+                  {t(TYPE_KEYS[k], undefined, TYPE_LABELS[k] ?? k)}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
           {isEditMode && (
             <p className="text-xs text-[var(--color-text-muted)]">
-              لا يمكن تغيير نوع السؤال بعد إنشائه
+              {t(
+                "questionBank.typeReadonlyHint",
+                undefined,
+                "لا يمكن تغيير نوع السؤال بعد إنشائه",
+              )}
             </p>
           )}
         </div>
@@ -411,13 +498,18 @@ export function QuestionForm({
             htmlFor="prompt"
             className="text-sm font-medium text-[var(--color-text)]"
           >
-            نص السؤال <span className="text-red-400">*</span>
+            {t("questionBank.promptLabel", undefined, "نص السؤال")}{" "}
+            <span className="text-red-400">*</span>
           </label>
           <textarea
             id="prompt"
             {...register("prompt")}
             rows={4}
-            placeholder="اكتب نص السؤال هنا…"
+            placeholder={t(
+              "questionBank.promptPlaceholder",
+              undefined,
+              "اكتب نص السؤال هنا…",
+            )}
             className="w-full resize-y rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] focus:outline-none focus:ring-2 focus:ring-blue-500/50"
           />
           {errors.prompt && (
@@ -481,7 +573,8 @@ export function QuestionForm({
           {/* Difficulty */}
           <div className="flex flex-col gap-1">
             <label className="text-sm font-medium text-[var(--color-text)]">
-              الصعوبة <span className="text-red-400">*</span>
+              {t("questionBank.difficultyLabel", undefined, "الصعوبة")}{" "}
+              <span className="text-red-400">*</span>
             </label>
             <Select
               value={watch("difficulty")}
@@ -493,9 +586,9 @@ export function QuestionForm({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {Object.entries(DIFFICULTY_LABELS).map(([k, label]) => (
+                {(Object.keys(DIFFICULTY_KEYS) as QuestionDifficulty[]).map((k) => (
                   <SelectItem key={k} value={k}>
-                    {label}
+                    {t(DIFFICULTY_KEYS[k], undefined, DIFFICULTY_LABELS[k] ?? k)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -510,7 +603,7 @@ export function QuestionForm({
           {/* Bloom level */}
           <div className="flex flex-col gap-1">
             <label className="text-sm font-medium text-[var(--color-text)]">
-              مستوى Bloom
+              {t("questionBank.bloomLabel", undefined, "مستوى Bloom")}
             </label>
             <Select
               value={watch("bloomLevel") ?? "none"}
@@ -519,13 +612,21 @@ export function QuestionForm({
               }
             >
               <SelectTrigger>
-                <SelectValue placeholder="اختياري" />
+                <SelectValue
+                  placeholder={t(
+                    "questionBank.optionalPlaceholder",
+                    undefined,
+                    "اختياري",
+                  )}
+                />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="none">بدون تحديد</SelectItem>
-                {Object.entries(BLOOM_LABELS).map(([k, label]) => (
+                <SelectItem value="none">
+                  {t("questionBank.bloomNone", undefined, "بدون تحديد")}
+                </SelectItem>
+                {(Object.keys(BLOOM_KEYS) as BloomLevel[]).map((k) => (
                   <SelectItem key={k} value={k}>
-                    {label}
+                    {t(BLOOM_KEYS[k], undefined, BLOOM_LABELS[k] ?? k)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -538,7 +639,8 @@ export function QuestionForm({
               htmlFor="defaultPoints"
               className="text-sm font-medium text-[var(--color-text)]"
             >
-              الدرجة الافتراضية <span className="text-red-400">*</span>
+              {t("questionBank.defaultPointsLabel", undefined, "الدرجة الافتراضية")}{" "}
+              <span className="text-red-400">*</span>
             </label>
             <Input
               id="defaultPoints"
@@ -562,13 +664,17 @@ export function QuestionForm({
             htmlFor="explanation"
             className="text-sm font-medium text-[var(--color-text)]"
           >
-            الشرح (اختياري)
+            {t("questionBank.explanationLabel", undefined, "الشرح (اختياري)")}
           </label>
           <textarea
             id="explanation"
             {...register("explanation")}
             rows={3}
-            placeholder="اكتب شرح السؤال هنا (يظهر بعد الإجابة)…"
+            placeholder={t(
+              "questionBank.explanationPlaceholder",
+              undefined,
+              "اكتب شرح السؤال هنا (يظهر بعد الإجابة)…",
+            )}
             className="w-full resize-y rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] focus:outline-none focus:ring-2 focus:ring-blue-500/50"
           />
           {errors.explanation && (
@@ -589,7 +695,11 @@ export function QuestionForm({
             errors.conceptSelections
               ? String(
                   (errors.conceptSelections as { message?: string }).message ??
-                    "يجب اختيار مفهوم واحد على الأقل",
+                    t(
+                      "questionBank.selectAtLeastOneConcept",
+                      undefined,
+                      "يجب اختيار مفهوم واحد على الأقل",
+                    ),
                 )
               : undefined
           }
@@ -602,7 +712,7 @@ export function QuestionForm({
               checked={watch("isActive") ?? true}
               onCheckedChange={(checked) => setValue("isActive", !!checked)}
             />
-            السؤال نشط
+            {t("questionBank.isActiveLabel", undefined, "السؤال نشط")}
           </label>
         )}
 
@@ -614,7 +724,7 @@ export function QuestionForm({
             onClick={() => router.push(returnPath)}
             disabled={submitting}
           >
-            إلغاء
+            {t("questionBank.cancelBtn", undefined, "إلغاء")}
           </Button>
           <Button
             type="submit"
@@ -626,10 +736,10 @@ export function QuestionForm({
             }
           >
             {submitting
-              ? "جارٍ الحفظ…"
+              ? t("questionBank.savingBtn", undefined, "جارٍ الحفظ…")
               : isEditMode
-                ? "حفظ التعديلات"
-                : "حفظ السؤال"}
+                ? t("questionBank.saveChangesBtn", undefined, "حفظ التعديلات")
+                : t("questionBank.saveQuestionBtn", undefined, "حفظ السؤال")}
           </Button>
         </div>
       </form>
@@ -642,7 +752,9 @@ export function QuestionForm({
       >
         <div className="flex flex-col gap-1">
           <ToastTitle>
-            {toastVariant === "success" ? "نجاح" : "خطأ"}
+            {toastVariant === "success"
+              ? t("questionBank.toastSuccessTitle", undefined, "نجاح")
+              : t("questionBank.toastErrorTitle", undefined, "خطأ")}
           </ToastTitle>
           <ToastDescription>{toastMsg}</ToastDescription>
         </div>

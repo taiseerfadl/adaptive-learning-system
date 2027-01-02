@@ -5,6 +5,7 @@ import type { UseFormSetValue } from "react-hook-form";
 import { Button, Checkbox, Skeleton } from "@/components/ui";
 import type { AuthoringCourse } from "@/hooks/use-authoring-options";
 import type { QuestionFormValues } from "@/lib/question-bank/form-schema";
+import { useLanguage } from "@/context/language-context";
 
 interface ConceptPickerProps {
   courses: AuthoringCourse[];
@@ -27,14 +28,21 @@ export function ConceptPicker({
   submitAttempted,
   selectionError,
 }: ConceptPickerProps) {
+  const { t } = useLanguage();
+
   return (
     <div className="flex flex-col gap-3">
       <div>
         <h2 className="text-base font-semibold text-[var(--color-text)]">
-          المفاهيم <span className="text-red-400">*</span>
+          {t("questionBank.conceptsTitle", undefined, "المفاهيم")}{" "}
+          <span className="text-red-400">*</span>
         </h2>
         <p className="text-xs text-[var(--color-text-muted)]">
-          اختر مفهومًا واحدًا على الأقل وحدد مفهومًا رئيسيًا واحدًا لكل دورة
+          {t(
+            "questionBank.conceptsSubtitle",
+            undefined,
+            "اختر مفهومًا واحدًا على الأقل وحدد مفهومًا رئيسيًا واحدًا لكل دورة",
+          )}
         </p>
       </div>
 
@@ -50,14 +58,20 @@ export function ConceptPicker({
         </div>
       ) : error ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-500/30 bg-red-500/5 p-3">
-          <p className="text-sm text-red-400">تعذّر تحميل الدورات</p>
+          <p className="text-sm text-red-400">
+            {t("questionBank.coursesLoadError", undefined, "تعذّر تحميل الدورات")}
+          </p>
           <Button type="button" variant="outline" size="sm" onClick={onRetry}>
-            إعادة المحاولة
+            {t("questionBank.retryBtn", undefined, "إعادة المحاولة")}
           </Button>
         </div>
       ) : courses.length === 0 ? (
         <p className="text-sm text-[var(--color-text-muted)]">
-          لا توجد دورات أو مفاهيم متاحة لربطها بهذا السؤال
+          {t(
+            "questionBank.noCoursesOrConcepts",
+            undefined,
+            "لا توجد دورات أو مفاهيم متاحة لربطها بهذا السؤال",
+          )}
         </p>
       ) : (
         courses.map((course) => {
@@ -82,7 +96,11 @@ export function ConceptPicker({
               </p>
               {hasPrimaryError && (
                 <p className="mb-2 text-xs text-red-400">
-                  يجب تحديد مفهوم رئيسي واحد بالضبط لهذه الدورة
+                  {t(
+                    "questionBank.coursePrimaryConceptError",
+                    undefined,
+                    "يجب تحديد مفهوم رئيسي واحد بالضبط لهذه الدورة",
+                  )}
                 </p>
               )}
               <div className="flex flex-col gap-1.5">
@@ -103,7 +121,11 @@ export function ConceptPicker({
                             isPrimary: newSel ? isPrimary : false,
                           });
                         }}
-                        aria-label={`اختيار المفهوم ${cn.name}`}
+                        aria-label={t(
+                          "questionBank.selectConceptAria",
+                          { name: cn.name },
+                          `اختيار المفهوم ${cn.name}`,
+                        )}
                       />
                       <span className="flex-1 text-sm text-[var(--color-text)]">
                         {cn.name}
@@ -129,7 +151,7 @@ export function ConceptPicker({
                             }}
                             className="accent-blue-600"
                           />
-                          رئيسي
+                          {t("questionBank.primaryConceptLabel", undefined, "رئيسي")}
                         </label>
                       )}
                     </div>

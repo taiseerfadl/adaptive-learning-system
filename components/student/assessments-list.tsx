@@ -19,6 +19,8 @@ import {
   RotateCcw,
   ArrowLeft,
 } from "lucide-react";
+import { Breadcrumbs, PageHeader } from "@/components/layout";
+import { useLanguage } from "@/context/language-context";
 
 interface StudentAttemptSummary {
   id: number;
@@ -43,62 +45,101 @@ interface StudentAssessmentSummary {
   availableAt: string | null;
 }
 
-const TYPE_ARABIC: Record<string, string> = {
-  placement_test: "اختبار تحديد المستوى",
-  short_quiz: "اختبار قصير",
-  exam: "اختبار نهائي",
-  adaptive_test: "اختبار تكيفي",
-};
+function getTypeLabel(
+  type: string | undefined,
+  t: (key: string, vars?: Record<string, string | number>, fallback?: string) => string,
+): string {
+  switch (type) {
+    case "placement_test":
+      return t("studentAssessments.typePlacement", undefined, "اختبار تحديد المستوى");
+    case "short_quiz":
+      return t("studentAssessments.typeShortQuiz", undefined, "اختبار قصير");
+    case "exam":
+      return t("studentAssessments.typeExam", undefined, "اختبار نهائي");
+    case "adaptive_test":
+      return t("studentAssessments.typeAdaptive", undefined, "اختبار تكيفي");
+    default:
+      return type || t("studentAssessments.typeDefault", undefined, "تقييم أكاديمي");
+  }
+}
 
-function getStatusMeta(item: StudentAssessmentSummary): {
+function getStatusMeta(
+  item: StudentAssessmentSummary,
+  t: (key: string, vars?: Record<string, string | number>, fallback?: string) => string,
+): {
   label: string;
   variant: "default" | "outline" | "destructive";
   actionLabel: string;
 } {
   if (item.lastAttempt?.status === "submitted") {
     return {
-      label: "بانتظار التصحيح",
+      label: t("studentAssessments.statusPendingGrading", undefined, "بانتظار التصحيح"),
       variant: "outline",
-      actionLabel: "عرض الحالة",
+      actionLabel: t("studentAssessments.actionViewStatus", undefined, "عرض الحالة"),
     };
   }
 
   switch (item.state) {
     case "completed":
       return {
-        label: "مكتمل",
+        label: t("studentAssessments.statusCompleted", undefined, "مكتمل"),
         variant: "default",
-        actionLabel: "عرض النتيجة",
+        actionLabel: t("studentAssessments.actionViewResult", undefined, "عرض النتيجة"),
       };
     case "in_progress":
       return {
-        label: "قيد التنفيذ",
+        label: t("studentAssessments.statusInProgress", undefined, "قيد التنفيذ"),
         variant: "outline",
-        actionLabel: "استكمال الاختبار",
+        actionLabel: t("studentAssessments.actionResume", undefined, "استكمال الاختبار"),
       };
     case "wait":
       return {
-        label: "بانتظار الإعادة",
+        label: t("studentAssessments.statusWaitingRetake", undefined, "بانتظار الإعادة"),
         variant: "outline",
-        actionLabel: "عرض التفاصيل",
+        actionLabel: t("studentAssessments.actionViewDetails", undefined, "عرض التفاصيل"),
       };
     case "no_attempts_left":
       return {
-        label: "استنفدت المحاولات",
+        label: t("studentAssessments.statusNoAttemptsLeft", undefined, "استنفدت المحاولات"),
         variant: "destructive",
-        actionLabel: "عرض النتيجة",
+        actionLabel: t("studentAssessments.actionViewResult", undefined, "عرض النتيجة"),
       };
     case "available":
     default:
       return {
-        label: "متاح",
+        label: t("studentAssessments.statusAvailable", undefined, "متاح"),
         variant: "default",
-        actionLabel: "بدء الاختبار",
+        actionLabel: t("studentAssessments.actionStart", undefined, "بدء الاختبار"),
       };
   }
 }
 
+export function StudentAssessmentsPageContent() {
+  const { t } = useLanguage();
+
+  return (
+    <div className="space-y-6 font-sans">
+      <Breadcrumbs
+        items={[
+          { label: t("roles.student", undefined, "الطالب"), href: "/student" },
+          { label: t("nav.myAssessments", undefined, "اختباراتي") },
+        ]}
+      />
+      <PageHeader
+        title={t("studentAssessments.listTitle", undefined, "اختباراتي")}
+        description={t(
+          "studentAssessments.listDescription",
+          undefined,
+          "استعرض الاختبارات المتاحة لدوراتك، تابع حالة محاولاتك، وابدأ أو استكمل اختباراتك.",
+        )}
+      />
+      <StudentAssessmentsList />
+    </div>
+  );
+}
+
 export function StudentAssessmentsList() {
+  const { t } = useLanguage();
   const [assessments, setAssessments] = useState<StudentAssessmentSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -114,7 +155,10 @@ export function StudentAssessmentsList() {
         });
         const json = await res.json();
         if (!res.ok || !json.success) {
-          throw new Error(json.message || "تعذر تحميل قائمة التقييمات");
+          throw new Error(
+            json.message ||
+              t("studentAssessments.loadListError", undefined, "تعذر تحميل قائمة الاختبارات"),
+          );
         }
         if (active) {
           setAssessments(Array.isArray(json.data) ? json.data : []);
@@ -122,7 +166,9 @@ export function StudentAssessmentsList() {
       } catch (err: unknown) {
         if (active) {
           setError(
-            err instanceof Error ? err.message : "تعذر تحميل قائمة التقييمات",
+            err instanceof Error
+              ? err.message
+              : t("studentAssessments.loadListError", undefined, "تعذر تحميل قائمة الاختبارات"),
           );
         }
       } finally {
@@ -133,13 +179,13 @@ export function StudentAssessmentsList() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [t]);
 
   if (loading) {
     return (
       <Card>
         <CardContent className="p-8 text-center text-sm text-muted-foreground">
-          جاري تحميل التقييمات...
+          {t("studentAssessments.loadingList", undefined, "جاري تحميل الاختبارات...")}
         </CardContent>
       </Card>
     );
@@ -160,9 +206,15 @@ export function StudentAssessmentsList() {
       <Card className="border-dashed">
         <CardContent className="p-12 text-center space-y-2">
           <ClipboardCheck className="mx-auto h-10 w-10 text-muted-foreground/60" />
-          <h3 className="text-base font-semibold">لا توجد تقييمات متاحة حاليًا</h3>
+          <h3 className="text-base font-semibold">
+            {t("studentAssessments.emptyTitle", undefined, "لا توجد اختبارات متاحة حاليًا")}
+          </h3>
           <p className="text-sm text-muted-foreground">
-            ستظهر هنا الاختبارات والتقييمات الخاصة بالدورات المسجّل فيها.
+            {t(
+              "studentAssessments.emptyDescription",
+              undefined,
+              "ستظهر هنا الاختبارات الخاصة بالدورات المسجّل فيها.",
+            )}
           </p>
         </CardContent>
       </Card>
@@ -172,10 +224,8 @@ export function StudentAssessmentsList() {
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
       {assessments.map((item) => {
-        const statusMeta = getStatusMeta(item);
-        const typeLabel = item.type
-          ? TYPE_ARABIC[item.type] ?? item.type
-          : "تقييم أكاديمي";
+        const statusMeta = getStatusMeta(item, t);
+        const typeLabel = getTypeLabel(item.type, t);
 
         return (
           <Card key={item.id} className="flex flex-col justify-between">
@@ -196,29 +246,39 @@ export function StudentAssessmentsList() {
                 <div className="flex items-center justify-between">
                   <span className="flex items-center gap-1.5 text-muted-foreground">
                     <Clock className="h-3.5 w-3.5" />
-                    المدة
+                    {t("studentAssessments.durationLabel", undefined, "المدة")}
                   </span>
                   <span className="font-medium">
                     {item.timeLimitMinutes
-                      ? `${item.timeLimitMinutes} دقيقة`
-                      : "بدون حد زمني"}
+                      ? t(
+                          "studentAssessments.durationMinutes",
+                          { minutes: item.timeLimitMinutes },
+                          `${item.timeLimitMinutes} دقيقة`,
+                        )
+                      : t("studentAssessments.noTimeLimit", undefined, "بدون حد زمني")}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="flex items-center gap-1.5 text-muted-foreground">
                     <RotateCcw className="h-3.5 w-3.5" />
-                    المحاولات
+                    {t("studentAssessments.attemptsLabel", undefined, "المحاولات")}
                   </span>
                   <span className="font-medium">
                     {item.maxAttempts !== null
                       ? `${item.attemptCount} / ${item.maxAttempts}`
-                      : `${item.attemptCount} محاولة`}
+                      : t(
+                          "studentAssessments.attemptCountText",
+                          { count: item.attemptCount },
+                          `${item.attemptCount} محاولة`,
+                        )}
                   </span>
                 </div>
                 {item.lastAttempt?.scorePercent !== null &&
                   item.lastAttempt?.scorePercent !== undefined && (
                     <div className="flex items-center justify-between">
-                      <span className="text-muted-foreground">آخر نتيجة</span>
+                      <span className="text-muted-foreground">
+                        {t("studentAssessments.lastScoreLabel", undefined, "آخر نتيجة")}
+                      </span>
                       <span className="font-semibold">
                         {Math.round(item.lastAttempt.scorePercent)}%
                       </span>
@@ -229,7 +289,7 @@ export function StudentAssessmentsList() {
               <Link href={`/student/assessments/${item.id}`} className="block">
                 <Button className="w-full">
                   <span>{statusMeta.actionLabel}</span>
-                  <ArrowLeft className="mr-2 h-4 w-4" />
+                  <ArrowLeft className="ms-2 h-4 w-4 ltr:rotate-180" />
                 </Button>
               </Link>
             </CardContent>

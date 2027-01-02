@@ -20,6 +20,7 @@ import {
 } from "@/components/ui";
 import { randomId } from "@/lib/random-id";
 import type { QuestionFormValues } from "@/components/question-bank/question-form";
+import { useLanguage } from "@/context/language-context";
 
 interface MatchingEditorProps {
   control: Control<QuestionFormValues>;
@@ -36,6 +37,7 @@ export function MatchingEditor({
   watch,
   setValue,
 }: MatchingEditorProps) {
+  const { t } = useLanguage();
   const {
     fields: leftFields,
     append: appendLeft,
@@ -121,10 +123,11 @@ export function MatchingEditor({
         {/* Left column */}
         <div className="flex flex-col gap-2">
           <label className="text-sm font-medium text-[var(--color-text)]">
-            عناصر العمود الأول <span className="text-red-400">*</span>
+            {t("questionBank.matchLeftColLabel", undefined, "عناصر العمود الأول")}{" "}
+            <span className="text-red-400">*</span>
           </label>
           <p className="text-xs text-[var(--color-text-muted)]">
-            أضف من 2 إلى 15 عنصرًا
+            {t("questionBank.matchColHint", undefined, "أضف من 2 إلى 15 عنصرًا")}
           </p>
 
           {leftFields.map((field, index) => (
@@ -134,9 +137,17 @@ export function MatchingEditor({
               </span>
               <Input
                 {...register(`matchingLeftItems.${index}.label`)}
-                placeholder={`العنصر الأول ${index + 1}`}
+                placeholder={t(
+                  "questionBank.matchLeftPlaceholder",
+                  { index: index + 1 },
+                  `العنصر الأول ${index + 1}`,
+                )}
                 className="flex-1"
-                aria-label={`نص العنصر الأول ${index + 1}`}
+                aria-label={t(
+                  "questionBank.matchLeftAria",
+                  { index: index + 1 },
+                  `نص العنصر الأول ${index + 1}`,
+                )}
               />
               <Button
                 type="button"
@@ -144,7 +155,11 @@ export function MatchingEditor({
                 size="sm"
                 onClick={() => handleRemoveLeft(index)}
                 disabled={leftFields.length <= 2}
-                aria-label={`حذف العنصر الأول ${index + 1}`}
+                aria-label={t(
+                  "questionBank.matchLeftRemoveAria",
+                  { index: index + 1 },
+                  `حذف العنصر الأول ${index + 1}`,
+                )}
               >
                 ✕
               </Button>
@@ -165,7 +180,11 @@ export function MatchingEditor({
               (itemErr, i) =>
                 itemErr?.label && (
                   <p key={i} className="text-xs text-red-400">
-                    {`العنصر ${i + 1}: ${String(itemErr.label.message ?? "")}`}
+                    {t(
+                      "questionBank.ordErrorPrefix",
+                      { index: i + 1, message: String(itemErr.label.message ?? "") },
+                      `العنصر ${i + 1}: ${String(itemErr.label.message ?? "")}`,
+                    )}
                   </p>
                 ),
             )}
@@ -178,17 +197,18 @@ export function MatchingEditor({
             disabled={leftFields.length >= 15}
             className="mt-1 w-fit"
           >
-            + إضافة عنصر
+            {t("questionBank.ordAddItemBtn", undefined, "+ إضافة عنصر")}
           </Button>
         </div>
 
         {/* Right column */}
         <div className="flex flex-col gap-2">
           <label className="text-sm font-medium text-[var(--color-text)]">
-            عناصر العمود الثاني <span className="text-red-400">*</span>
+            {t("questionBank.matchRightColLabel", undefined, "عناصر العمود الثاني")}{" "}
+            <span className="text-red-400">*</span>
           </label>
           <p className="text-xs text-[var(--color-text-muted)]">
-            أضف من 2 إلى 15 عنصرًا
+            {t("questionBank.matchColHint", undefined, "أضف من 2 إلى 15 عنصرًا")}
           </p>
 
           {rightFields.map((field, index) => (
@@ -198,9 +218,17 @@ export function MatchingEditor({
               </span>
               <Input
                 {...register(`matchingRightItems.${index}.label`)}
-                placeholder={`العنصر الثاني ${index + 1}`}
+                placeholder={t(
+                  "questionBank.matchRightPlaceholder",
+                  { index: index + 1 },
+                  `العنصر الثاني ${index + 1}`,
+                )}
                 className="flex-1"
-                aria-label={`نص العنصر الثاني ${index + 1}`}
+                aria-label={t(
+                  "questionBank.matchRightAria",
+                  { index: index + 1 },
+                  `نص العنصر الثاني ${index + 1}`,
+                )}
               />
               <Button
                 type="button"
@@ -208,7 +236,11 @@ export function MatchingEditor({
                 size="sm"
                 onClick={() => handleRemoveRight(index)}
                 disabled={rightFields.length <= 2}
-                aria-label={`حذف العنصر الثاني ${index + 1}`}
+                aria-label={t(
+                  "questionBank.matchRightRemoveAria",
+                  { index: index + 1 },
+                  `حذف العنصر الثاني ${index + 1}`,
+                )}
               >
                 ✕
               </Button>
@@ -229,7 +261,11 @@ export function MatchingEditor({
               (itemErr, i) =>
                 itemErr?.label && (
                   <p key={i} className="text-xs text-red-400">
-                    {`العنصر ${i + 1}: ${String(itemErr.label.message ?? "")}`}
+                    {t(
+                      "questionBank.ordErrorPrefix",
+                      { index: i + 1, message: String(itemErr.label.message ?? "") },
+                      `العنصر ${i + 1}: ${String(itemErr.label.message ?? "")}`,
+                    )}
                   </p>
                 ),
             )}
@@ -242,7 +278,7 @@ export function MatchingEditor({
             disabled={rightFields.length >= 15}
             className="mt-1 w-fit"
           >
-            + إضافة عنصر
+            {t("questionBank.ordAddItemBtn", undefined, "+ إضافة عنصر")}
           </Button>
         </div>
       </div>
@@ -251,10 +287,15 @@ export function MatchingEditor({
       <div className="flex flex-col gap-3 border-t border-[var(--color-border)] pt-4">
         <div>
           <label className="text-sm font-medium text-[var(--color-text)]">
-            ربط الأزواج <span className="text-red-400">*</span>
+            {t("questionBank.matchPairsLabel", undefined, "ربط الأزواج")}{" "}
+            <span className="text-red-400">*</span>
           </label>
           <p className="text-xs text-[var(--color-text-muted)]">
-            حدّد لكل عنصر في العمود الأول العنصر المطابق له من العمود الثاني (دون تكرار)
+            {t(
+              "questionBank.matchPairsHint",
+              undefined,
+              "حدّد لكل عنصر في العمود الأول العنصر المطابق له من العمود الثاني (دون تكرار)",
+            )}
           </p>
         </div>
 
@@ -262,7 +303,11 @@ export function MatchingEditor({
           {leftFields.map((leftField, index) => {
             const leftLabel =
               watchedLeftItems[index]?.label?.trim() ||
-              `العنصر الأول ${index + 1}`;
+              t(
+                "questionBank.matchLeftPlaceholder",
+                { index: index + 1 },
+                `العنصر الأول ${index + 1}`,
+              );
             const selectedRightId = matchingPairs[leftField.id] ?? "";
             const pairError =
               matchingErrors.matchingPairs &&
@@ -286,13 +331,23 @@ export function MatchingEditor({
                     onValueChange={(val) => handlePairChange(leftField.id, val)}
                   >
                     <SelectTrigger className="w-64">
-                      <SelectValue placeholder="اختر العنصر المطابق" />
+                      <SelectValue
+                        placeholder={t(
+                          "questionBank.matchSelectPlaceholder",
+                          undefined,
+                          "اختر العنصر المطابق",
+                        )}
+                      />
                     </SelectTrigger>
                     <SelectContent>
                       {rightFields.map((rightField, rIndex) => {
                         const rightLabel =
                           watchedRightItems[rIndex]?.label?.trim() ||
-                          `العنصر الثاني ${rIndex + 1}`;
+                          t(
+                            "questionBank.matchRightPlaceholder",
+                            { index: rIndex + 1 },
+                            `العنصر الثاني ${rIndex + 1}`,
+                          );
                         const isUsedElsewhere =
                           usedRightIds.has(rightField.id) &&
                           selectedRightId !== rightField.id;
@@ -312,7 +367,11 @@ export function MatchingEditor({
                 </div>
                 {pairError && (
                   <p className="text-xs text-red-400">
-                    يجب اختيار العنصر المطابق لهذا العنصر
+                    {t(
+                      "questionBank.matchPairRequiredError",
+                      undefined,
+                      "يجب اختيار العنصر المطابق لهذا العنصر",
+                    )}
                   </p>
                 )}
               </div>

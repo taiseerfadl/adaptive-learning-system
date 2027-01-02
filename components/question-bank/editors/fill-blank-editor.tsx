@@ -8,6 +8,7 @@ import type {
 } from "react-hook-form";
 import { Button, Checkbox, Input } from "@/components/ui";
 import type { QuestionFormValues } from "@/components/question-bank/question-form";
+import { useLanguage } from "@/context/language-context";
 
 const BLANK_PLACEHOLDER_REGEX = /\{\{blank_(\d+)\}\}/g;
 
@@ -33,6 +34,7 @@ export function FillBlankEditor({
   watch,
   setValue,
 }: FillBlankEditorProps) {
+  const { t } = useLanguage();
   const template = watch("fillBlankTemplate") ?? "";
   const blanks = watch("fillBlankBlanks") ?? [];
 
@@ -135,11 +137,16 @@ export function FillBlankEditor({
             htmlFor="fillBlankTemplate"
             className="text-sm font-medium text-[var(--color-text)]"
           >
-            قالب السؤال <span className="text-red-400">*</span>
+            {t("questionBank.fbTemplateLabel", undefined, "قالب السؤال")}{" "}
+            <span className="text-red-400">*</span>
           </label>
           <div className="flex items-center gap-3">
             <span className="text-xs text-[var(--color-text-muted)]">
-              عدد الفراغات: {blanksCount} / 20
+              {t(
+                "questionBank.fbBlanksCount",
+                { count: blanksCount },
+                `عدد الفراغات: ${blanksCount} / 20`,
+              )}
             </span>
             <Button
               type="button"
@@ -148,13 +155,17 @@ export function FillBlankEditor({
               onClick={handleInsertBlank}
               disabled={blanksCount >= 20}
             >
-              + إدراج فراغ
+              {t("questionBank.fbInsertBlankBtn", undefined, "+ إدراج فراغ")}
             </Button>
           </div>
         </div>
 
         <p className="text-xs text-[var(--color-text-muted)]">
-          استخدم الصيغة {"{{blank_1}}"} و{"{{blank_2}}"} بالتسلسل لإضافة الفراغات داخل النص.
+          {t(
+            "questionBank.fbTemplateHint",
+            undefined,
+            "استخدم الصيغة {{blank_1}} و{{blank_2}} بالتسلسل لإضافة الفراغات داخل النص.",
+          )}
         </p>
 
         <textarea
@@ -162,19 +173,34 @@ export function FillBlankEditor({
           rows={3}
           value={template}
           onChange={(e) => syncTemplateAndBlanks(e.target.value)}
-          placeholder="مثال: عاصمة المملكة العربية السعودية هي {{blank_1}}."
+          placeholder={t(
+            "questionBank.fbTemplatePlaceholder",
+            undefined,
+            "مثال: عاصمة المملكة العربية السعودية هي {{blank_1}}.",
+          )}
           className="w-full resize-y rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] focus:outline-none focus:ring-2 focus:ring-blue-500/50"
         />
 
         {hasSequenceGap && (
           <p className="text-xs text-red-400">
-            أرقام الفراغات في القالب يجب أن تكون متسلسلة بدءًا من 1 دون فجوات.
+            {t(
+              "questionBank.fbSequenceGapError",
+              undefined,
+              "أرقام الفراغات في القالب يجب أن تكون متسلسلة بدءًا من 1 دون فجوات.",
+            )}
           </p>
         )}
 
         {fbErrors.fillBlankTemplate && (
           <p className="text-xs text-red-400">
-            {String(fbErrors.fillBlankTemplate.message ?? "تحقق من قالب السؤال")}
+            {String(
+              fbErrors.fillBlankTemplate.message ??
+                t(
+                  "questionBank.fbTemplateErrorFallback",
+                  undefined,
+                  "تحقق من قالب السؤال",
+                ),
+            )}
           </p>
         )}
       </div>
@@ -183,7 +209,12 @@ export function FillBlankEditor({
       {blanks.length > 0 && (
         <div className="flex flex-col gap-3 border-t border-[var(--color-border)] pt-4">
           <label className="text-sm font-medium text-[var(--color-text)]">
-            الإجابات المقبولة لكل فراغ <span className="text-red-400">*</span>
+            {t(
+              "questionBank.fbAcceptedAnswersLabel",
+              undefined,
+              "الإجابات المقبولة لكل فراغ",
+            )}{" "}
+            <span className="text-red-400">*</span>
           </label>
 
           {blanks.map((blank, blankPos) => {
@@ -198,7 +229,11 @@ export function FillBlankEditor({
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-sm font-medium text-[var(--color-text)]">
-                    {`الفراغ ${blank.index} ({{blank_${blank.index}}})`}
+                    {t(
+                      "questionBank.fbBlankHeading",
+                      { index: blank.index },
+                      `الفراغ ${blank.index} ({{blank_${blank.index}}})`,
+                    )}
                   </span>
 
                   <label className="flex cursor-pointer items-center gap-2 text-xs text-[var(--color-text-secondary)]">
@@ -208,7 +243,7 @@ export function FillBlankEditor({
                         handleCaseSensitiveChange(blankPos, !!checked)
                       }
                     />
-                    حسّاس لحالة الأحرف
+                    {t("questionBank.fbCaseSensitive", undefined, "حسّاس لحالة الأحرف")}
                   </label>
                 </div>
 
@@ -220,9 +255,17 @@ export function FillBlankEditor({
                         onChange={(e) =>
                           handleAcceptedChange(blankPos, ansPos, e.target.value)
                         }
-                        placeholder={`إجابة مقبولة ${ansPos + 1}`}
+                        placeholder={t(
+                          "questionBank.fbAcceptedPlaceholder",
+                          { index: ansPos + 1 },
+                          `إجابة مقبولة ${ansPos + 1}`,
+                        )}
                         className="flex-1"
-                        aria-label={`إجابة مقبولة ${ansPos + 1} للفراغ ${blank.index}`}
+                        aria-label={t(
+                          "questionBank.fbAcceptedAria",
+                          { ansIndex: ansPos + 1, blankIndex: blank.index },
+                          `إجابة مقبولة ${ansPos + 1} للفراغ ${blank.index}`,
+                        )}
                       />
                       <Button
                         type="button"
@@ -230,7 +273,11 @@ export function FillBlankEditor({
                         size="sm"
                         onClick={() => handleRemoveAccepted(blankPos, ansPos)}
                         disabled={blank.accepted.length <= 1}
-                        aria-label={`حذف الإجابة ${ansPos + 1} للفراغ ${blank.index}`}
+                        aria-label={t(
+                          "questionBank.fbRemoveAcceptedAria",
+                          { ansIndex: ansPos + 1, blankIndex: blank.index },
+                          `حذف الإجابة ${ansPos + 1} للفراغ ${blank.index}`,
+                        )}
                       >
                         ✕
                       </Button>
@@ -242,7 +289,11 @@ export function FillBlankEditor({
                   <p className="text-xs text-red-400">
                     {String(
                       (blankErr.accepted as { message?: string }).message ??
-                        "تحقق من الإجابات المقبولة لهذا الفراغ",
+                        t(
+                          "questionBank.fbAcceptedErrorFallback",
+                          undefined,
+                          "تحقق من الإجابات المقبولة لهذا الفراغ",
+                        ),
                     )}
                   </p>
                 )}
@@ -255,7 +306,11 @@ export function FillBlankEditor({
                   disabled={blank.accepted.length >= 20}
                   className="w-fit"
                 >
-                  + إضافة إجابة بديلة
+                  {t(
+                    "questionBank.fbAddAcceptedBtn",
+                    undefined,
+                    "+ إضافة إجابة بديلة",
+                  )}
                 </Button>
               </div>
             );
@@ -268,7 +323,11 @@ export function FillBlankEditor({
           <p className="text-xs text-red-400">
             {String(
               (fbErrors.fillBlankBlanks as { message?: string }).message ??
-                "تحقق من بيانات الفراغات",
+                t(
+                  "questionBank.fbBlanksErrorFallback",
+                  undefined,
+                  "تحقق من بيانات الفراغات",
+                ),
             )}
           </p>
         )}

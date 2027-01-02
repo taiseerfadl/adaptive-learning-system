@@ -12,7 +12,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const studentId = await getSessionStudentId(true);
+    const studentId = await getSessionStudentId();
     if (!studentId) {
       return NextResponse.json(
         { success: false, message: "Authentication required" },
@@ -51,7 +51,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const studentId = await getSessionStudentId(false);
+    const studentId = await getSessionStudentId();
     if (!studentId) {
       return NextResponse.json(
         { success: false, message: "يجب تسجيل الدخول لحفظ التقدم" },

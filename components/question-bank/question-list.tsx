@@ -42,39 +42,73 @@ import {
 } from "@/components/ui";
 import { useQuestionBank } from "@/hooks/use-question-bank";
 import type { QuestionSummary } from "@/types/question-bank";
+import { useLanguage } from "@/context/language-context";
 
-// ─── Label maps ──────────────────────────────────────────────────────────────
+type TranslateFn = (
+  key: string,
+  vars?: Record<string, string | number>,
+  fallback?: string,
+) => string;
 
-const TYPE_LABELS: Record<string, string> = {
-  multiple_choice: "اختيار متعدد",
-  true_false: "صح/خطأ",
-  fill_blank: "ملء الفراغ",
-  matching: "مطابقة",
-  ordering: "ترتيب",
-  essay: "مقال",
+const TYPE_KEYS: Record<string, { key: string; fallback: string }> = {
+  multiple_choice: { key: "questionBank.typeMultipleChoice", fallback: "اختيار متعدد" },
+  true_false: { key: "questionBank.typeTrueFalse", fallback: "صح/خطأ" },
+  fill_blank: { key: "questionBank.typeFillBlank", fallback: "ملء الفراغ" },
+  matching: { key: "questionBank.typeMatching", fallback: "مطابقة" },
+  ordering: { key: "questionBank.typeOrdering", fallback: "ترتيب" },
+  essay: { key: "questionBank.typeEssay", fallback: "مقال" },
 };
 
-const DIFFICULTY_LABELS: Record<string, string> = {
-  easy: "سهل",
-  medium: "متوسط",
-  hard: "صعب",
+const DIFFICULTY_KEYS: Record<string, { key: string; fallback: string }> = {
+  easy: { key: "questionBank.diffEasy", fallback: "سهل" },
+  medium: { key: "questionBank.diffMedium", fallback: "متوسط" },
+  hard: { key: "questionBank.diffHard", fallback: "صعب" },
 };
 
-const BLOOM_LABELS: Record<string, string> = {
-  remember: "تذكّر",
-  understand: "فهم",
-  apply: "تطبيق",
-  analyze: "تحليل",
-  evaluate: "تقييم",
-  create: "إبداع",
+const BLOOM_KEYS: Record<string, { key: string; fallback: string }> = {
+  remember: { key: "questionBank.bloomRemember", fallback: "تذكّر" },
+  understand: { key: "questionBank.bloomUnderstand", fallback: "فهم" },
+  apply: { key: "questionBank.bloomApply", fallback: "تطبيق" },
+  analyze: { key: "questionBank.bloomAnalyze", fallback: "تحليل" },
+  evaluate: { key: "questionBank.bloomEvaluate", fallback: "تقييم" },
+  create: { key: "questionBank.bloomCreate", fallback: "إبداع" },
 };
+
+function getTypeLabel(type: string, t: TranslateFn): string {
+  const entry = TYPE_KEYS[type];
+  return entry ? t(entry.key, undefined, entry.fallback) : type;
+}
+
+function getDifficultyLabel(difficulty: string, t: TranslateFn): string {
+  const entry = DIFFICULTY_KEYS[difficulty];
+  return entry ? t(entry.key, undefined, entry.fallback) : difficulty;
+}
+
+function getBloomLabel(bloom: string, t: TranslateFn): string {
+  const entry = BLOOM_KEYS[bloom];
+  return entry ? t(entry.key, undefined, entry.fallback) : bloom;
+}
 
 function statusLabel(
   item: QuestionSummary,
+  t: TranslateFn,
 ): { text: string; variant: "success" | "secondary" | "outline" } {
-  if (item.deletedAt !== null) return { text: "محذوف", variant: "outline" };
-  if (!item.isActive) return { text: "معطّل", variant: "secondary" };
-  return { text: "نشط", variant: "success" };
+  if (item.deletedAt !== null) {
+    return {
+      text: t("questionBank.statusDeleted", undefined, "محذوف"),
+      variant: "outline",
+    };
+  }
+  if (!item.isActive) {
+    return {
+      text: t("questionBank.statusInactive", undefined, "معطّل"),
+      variant: "secondary",
+    };
+  }
+  return {
+    text: t("questionBank.statusActive", undefined, "نشط"),
+    variant: "success",
+  };
 }
 
 function truncatePrompt(prompt: string, max = 80): string {
@@ -82,18 +116,26 @@ function truncatePrompt(prompt: string, max = 80): string {
   return prompt.slice(0, max) + "…";
 }
 
-function getActionErrorMessage(status: number): string {
+function getActionErrorMessage(status: number, t: TranslateFn): string {
   switch (status) {
     case 401:
-      return "يجب تسجيل الدخول للقيام بهذا الإجراء";
+      return t("questionBank.err401", undefined, "يجب تسجيل الدخول للقيام بهذا الإجراء");
     case 403:
-      return "ليس لديك صلاحية تنفيذ هذا الإجراء";
+      return t("questionBank.err403Action", undefined, "ليس لديك صلاحية تنفيذ هذا الإجراء");
     case 404:
-      return "السؤال المطلوب غير موجود";
+      return t("questionBank.err404", undefined, "السؤال المطلوب غير موجود");
     case 409:
-      return "تعذّر تنفيذ الإجراء على السؤال في حالته الحالية";
+      return t(
+        "questionBank.err409",
+        undefined,
+        "تعذّر تنفيذ الإجراء على السؤال في حالته الحالية",
+      );
     default:
-      return "حدث خطأ أثناء تنفيذ العملية، يرجى المحاولة مرة أخرى";
+      return t(
+        "questionBank.errGenericAction",
+        undefined,
+        "حدث خطأ أثناء تنفيذ العملية، يرجى المحاولة مرة أخرى",
+      );
   }
 }
 
@@ -118,6 +160,7 @@ function SkeletonRows() {
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export function QuestionList() {
+  const { t } = useLanguage();
   const router = useRouter();
   const pathname = usePathname();
   const basePath = pathname?.startsWith("/institution/questions")
@@ -138,10 +181,8 @@ export function QuestionList() {
   const [toastVariant, setToastVariant] = useState<"success" | "destructive">(
     "destructive",
   );
-  const [toastTitle, setToastTitle] = useState("خطأ في التحميل");
-  const [toastDescription, setToastDescription] = useState(
-    "حدث خطأ أثناء تحميل الأسئلة. يرجى المحاولة مرة أخرى.",
-  );
+  const [toastTitle, setToastTitle] = useState("");
+  const [toastDescription, setToastDescription] = useState("");
 
   // Action state & double-submit lock
   const actionLockRef = useRef(false);
@@ -178,12 +219,16 @@ export function QuestionList() {
     if (error && !prevError.current) {
       showToast(
         "destructive",
-        "خطأ في التحميل",
-        "حدث خطأ أثناء تحميل الأسئلة. يرجى المحاولة مرة أخرى.",
+        t("questionBank.errLoadTitle", undefined, "خطأ في التحميل"),
+        t(
+          "questionBank.errLoadDesc",
+          undefined,
+          "حدث خطأ أثناء تحميل الأسئلة. يرجى المحاولة مرة أخرى.",
+        ),
       );
     }
     prevError.current = error;
-  }, [error, showToast]);
+  }, [error, showToast, t]);
 
   const handleSearch = useCallback(() => {
     setSearch(searchInput);
@@ -207,12 +252,24 @@ export function QuestionList() {
       });
 
       if (!res.ok) {
-        showToast("destructive", "تعذّر الحذف", getActionErrorMessage(res.status));
+        showToast(
+          "destructive",
+          t("questionBank.errDeleteTitle", undefined, "تعذّر الحذف"),
+          getActionErrorMessage(res.status, t),
+        );
         return;
       }
 
       setDeleteTargetId(null);
-      showToast("success", "تم الحذف", "تم نقل السؤال إلى المؤرشف بنجاح");
+      showToast(
+        "success",
+        t("questionBank.successDeleteTitle", undefined, "تم الحذف"),
+        t(
+          "questionBank.successDeleteDesc",
+          undefined,
+          "تم نقل السؤال إلى المؤرشف بنجاح",
+        ),
+      );
 
       if (!includeArchived && (data?.items.length ?? 0) <= 1 && page > 1) {
         setPage((p) => Math.max(1, p - 1));
@@ -222,8 +279,12 @@ export function QuestionList() {
     } catch {
       showToast(
         "destructive",
-        "تعذّر الحذف",
-        "حدث خطأ أثناء تنفيذ العملية، يرجى المحاولة مرة أخرى",
+        t("questionBank.errDeleteTitle", undefined, "تعذّر الحذف"),
+        t(
+          "questionBank.errGenericAction",
+          undefined,
+          "حدث خطأ أثناء تنفيذ العملية، يرجى المحاولة مرة أخرى",
+        ),
       );
     } finally {
       actionLockRef.current = false;
@@ -245,19 +306,31 @@ export function QuestionList() {
       if (!res.ok) {
         showToast(
           "destructive",
-          "تعذّر الاستعادة",
-          getActionErrorMessage(res.status),
+          t("questionBank.errRestoreTitle", undefined, "تعذّر الاستعادة"),
+          getActionErrorMessage(res.status, t),
         );
         return;
       }
 
-      showToast("success", "تمت الاستعادة", "تمت استعادة السؤال بنجاح");
+      showToast(
+        "success",
+        t("questionBank.successRestoreTitle", undefined, "تمت الاستعادة"),
+        t(
+          "questionBank.successRestoreDesc",
+          undefined,
+          "تمت استعادة السؤال بنجاح",
+        ),
+      );
       refetch();
     } catch {
       showToast(
         "destructive",
-        "تعذّر الاستعادة",
-        "حدث خطأ أثناء تنفيذ العملية، يرجى المحاولة مرة أخرى",
+        t("questionBank.errRestoreTitle", undefined, "تعذّر الاستعادة"),
+        t(
+          "questionBank.errGenericAction",
+          undefined,
+          "حدث خطأ أثناء تنفيذ العملية، يرجى المحاولة مرة أخرى",
+        ),
       );
     } finally {
       actionLockRef.current = false;
@@ -272,7 +345,11 @@ export function QuestionList() {
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-24 text-center">
         <p className="text-lg font-semibold text-[var(--color-text)]">
-          يجب تسجيل الدخول للوصول إلى هذه الصفحة
+          {t(
+            "questionBank.authRequiredPage",
+            undefined,
+            "يجب تسجيل الدخول للوصول إلى هذه الصفحة",
+          )}
         </p>
       </div>
     );
@@ -281,7 +358,11 @@ export function QuestionList() {
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-24 text-center">
         <p className="text-lg font-semibold text-[var(--color-text)]">
-          ليس لديك صلاحية الوصول إلى هذه الصفحة
+          {t(
+            "questionBank.forbiddenPage",
+            undefined,
+            "ليس لديك صلاحية الوصول إلى هذه الصفحة",
+          )}
         </p>
       </div>
     );
@@ -295,10 +376,10 @@ export function QuestionList() {
         {/* Page header */}
         <div className="flex items-center justify-between">
           <h1 className="text-2xl font-bold text-[var(--color-text)]">
-            بنك الأسئلة
+            {t("questionBank.pageTitle", undefined, "بنك الأسئلة")}
           </h1>
           <Button onClick={() => router.push(`${basePath}/new`)}>
-            سؤال جديد
+            {t("questionBank.newQuestionBtn", undefined, "سؤال جديد")}
           </Button>
         </div>
 
@@ -307,7 +388,11 @@ export function QuestionList() {
           {/* Text search */}
           <div className="flex flex-1 min-w-48 gap-2">
             <Input
-              placeholder="بحث في نص السؤال…"
+              placeholder={t(
+                "questionBank.searchPlaceholder",
+                undefined,
+                "بحث في نص السؤال…",
+              )}
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               onKeyDown={(e) => {
@@ -316,7 +401,7 @@ export function QuestionList() {
               className="flex-1"
             />
             <Button variant="outline" size="sm" onClick={handleSearch}>
-              بحث
+              {t("questionBank.searchBtn", undefined, "بحث")}
             </Button>
           </div>
 
@@ -329,13 +414,21 @@ export function QuestionList() {
             }}
           >
             <SelectTrigger className="w-40">
-              <SelectValue placeholder="النوع" />
+              <SelectValue
+                placeholder={t(
+                  "questionBank.typeFilterPlaceholder",
+                  undefined,
+                  "النوع",
+                )}
+              />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">الكل</SelectItem>
-              {Object.entries(TYPE_LABELS).map(([k, label]) => (
+              <SelectItem value="all">
+                {t("questionBank.allFilter", undefined, "الكل")}
+              </SelectItem>
+              {Object.keys(TYPE_KEYS).map((k) => (
                 <SelectItem key={k} value={k}>
-                  {label}
+                  {getTypeLabel(k, t)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -350,13 +443,21 @@ export function QuestionList() {
             }}
           >
             <SelectTrigger className="w-32">
-              <SelectValue placeholder="الصعوبة" />
+              <SelectValue
+                placeholder={t(
+                  "questionBank.difficultyFilterPlaceholder",
+                  undefined,
+                  "الصعوبة",
+                )}
+              />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">الكل</SelectItem>
-              {Object.entries(DIFFICULTY_LABELS).map(([k, label]) => (
+              <SelectItem value="all">
+                {t("questionBank.allFilter", undefined, "الكل")}
+              </SelectItem>
+              {Object.keys(DIFFICULTY_KEYS).map((k) => (
                 <SelectItem key={k} value={k}>
-                  {label}
+                  {getDifficultyLabel(k, t)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -371,13 +472,21 @@ export function QuestionList() {
             }}
           >
             <SelectTrigger className="w-36">
-              <SelectValue placeholder="مستوى Bloom" />
+              <SelectValue
+                placeholder={t(
+                  "questionBank.bloomFilterPlaceholder",
+                  undefined,
+                  "مستوى Bloom",
+                )}
+              />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">الكل</SelectItem>
-              {Object.entries(BLOOM_LABELS).map(([k, label]) => (
+              <SelectItem value="all">
+                {t("questionBank.allFilter", undefined, "الكل")}
+              </SelectItem>
+              {Object.keys(BLOOM_KEYS).map((k) => (
                 <SelectItem key={k} value={k}>
-                  {label}
+                  {getBloomLabel(k, t)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -392,7 +501,7 @@ export function QuestionList() {
                 handleFilterChange();
               }}
             />
-            عرض المؤرشف
+            {t("questionBank.includeArchived", undefined, "عرض المؤرشف")}
           </label>
         </div>
 
@@ -401,12 +510,12 @@ export function QuestionList() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>السؤال</TableHead>
-                <TableHead>النوع</TableHead>
-                <TableHead>الصعوبة</TableHead>
-                <TableHead>Bloom</TableHead>
-                <TableHead>الحالة</TableHead>
-                <TableHead>الإجراءات</TableHead>
+                <TableHead>{t("questionBank.colQuestion", undefined, "السؤال")}</TableHead>
+                <TableHead>{t("questionBank.colType", undefined, "النوع")}</TableHead>
+                <TableHead>{t("questionBank.colDifficulty", undefined, "الصعوبة")}</TableHead>
+                <TableHead>{t("questionBank.colBloom", undefined, "Bloom")}</TableHead>
+                <TableHead>{t("questionBank.colStatus", undefined, "الحالة")}</TableHead>
+                <TableHead>{t("questionBank.colActions", undefined, "الإجراءات")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -417,34 +526,42 @@ export function QuestionList() {
           /* Generic error — static message, no server text */
           <div className="flex flex-col items-center gap-4 py-16">
             <p className="text-[var(--color-text-secondary)]">
-              حدث خطأ أثناء تحميل الأسئلة. يرجى المحاولة مرة أخرى.
+              {t(
+                "questionBank.errLoadDesc",
+                undefined,
+                "حدث خطأ أثناء تحميل الأسئلة. يرجى المحاولة مرة أخرى.",
+              )}
             </p>
             <Button variant="outline" size="sm" onClick={refetch}>
-              إعادة المحاولة
+              {t("questionBank.retryBtn", undefined, "إعادة المحاولة")}
             </Button>
           </div>
         ) : !data || data.items.length === 0 ? (
           <EmptyState
-            title="لا توجد أسئلة"
-            description="لم يتم العثور على أي أسئلة تطابق الفلاتر المحددة."
+            title={t("questionBank.emptyTitle", undefined, "لا توجد أسئلة")}
+            description={t(
+              "questionBank.emptyDesc",
+              undefined,
+              "لم يتم العثور على أي أسئلة تطابق الفلاتر المحددة.",
+            )}
           />
         ) : (
           <>
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>السؤال</TableHead>
-                  <TableHead>النوع</TableHead>
-                  <TableHead>الصعوبة</TableHead>
-                  <TableHead>Bloom</TableHead>
-                  <TableHead>الحالة</TableHead>
-                  <TableHead>الإجراءات</TableHead>
+                  <TableHead>{t("questionBank.colQuestion", undefined, "السؤال")}</TableHead>
+                  <TableHead>{t("questionBank.colType", undefined, "النوع")}</TableHead>
+                  <TableHead>{t("questionBank.colDifficulty", undefined, "الصعوبة")}</TableHead>
+                  <TableHead>{t("questionBank.colBloom", undefined, "Bloom")}</TableHead>
+                  <TableHead>{t("questionBank.colStatus", undefined, "الحالة")}</TableHead>
+                  <TableHead>{t("questionBank.colActions", undefined, "الإجراءات")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {data.items.map((item) => {
                   const { text: stText, variant: stVariant } =
-                    statusLabel(item);
+                    statusLabel(item, t);
                   const isBusy = actingQuestionId !== null;
                   const isThisActing = actingQuestionId === item.id;
                   return (
@@ -454,14 +571,14 @@ export function QuestionList() {
                         {truncatePrompt(item.prompt)}
                       </TableCell>
                       <TableCell className="text-sm">
-                        {TYPE_LABELS[item.type] ?? item.type}
+                        {getTypeLabel(item.type, t)}
                       </TableCell>
                       <TableCell className="text-sm">
-                        {DIFFICULTY_LABELS[item.difficulty] ?? item.difficulty}
+                        {getDifficultyLabel(item.difficulty, t)}
                       </TableCell>
                       <TableCell className="text-sm">
                         {item.bloomLevel
-                          ? (BLOOM_LABELS[item.bloomLevel] ?? item.bloomLevel)
+                          ? getBloomLabel(item.bloomLevel, t)
                           : "—"}
                       </TableCell>
                       <TableCell>
@@ -479,7 +596,7 @@ export function QuestionList() {
                                 router.push(`${basePath}/${item.id}/edit`)
                               }
                             >
-                              تعديل
+                              {t("questionBank.editBtn", undefined, "تعديل")}
                             </Button>
                             <Button
                               type="button"
@@ -488,7 +605,7 @@ export function QuestionList() {
                               disabled={isBusy}
                               onClick={() => setDeleteTargetId(item.id)}
                             >
-                              حذف
+                              {t("questionBank.deleteBtn", undefined, "حذف")}
                             </Button>
                           </div>
                         ) : (
@@ -499,7 +616,9 @@ export function QuestionList() {
                             disabled={isBusy}
                             onClick={() => void handleRestore(item.id)}
                           >
-                            {isThisActing ? "جارٍ الاستعادة…" : "استعادة"}
+                            {isThisActing
+                              ? t("questionBank.restoringBtn", undefined, "جارٍ الاستعادة…")
+                              : t("questionBank.restoreBtn", undefined, "استعادة")}
                           </Button>
                         )}
                       </TableCell>
@@ -563,9 +682,15 @@ export function QuestionList() {
             }}
           >
             <DialogHeader>
-              <DialogTitle>تأكيد حذف السؤال</DialogTitle>
+              <DialogTitle>
+                {t("questionBank.confirmDeleteTitle", undefined, "تأكيد حذف السؤال")}
+              </DialogTitle>
               <DialogDescription>
-                سيُنقل السؤال إلى المؤرشف ويمكن استعادته
+                {t(
+                  "questionBank.confirmDeleteDesc",
+                  undefined,
+                  "سيُنقل السؤال إلى المؤرشف ويمكن استعادته",
+                )}
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>
@@ -576,7 +701,7 @@ export function QuestionList() {
                 disabled={actingQuestionId !== null}
                 onClick={() => setDeleteTargetId(null)}
               >
-                إلغاء
+                {t("questionBank.cancelBtn", undefined, "إلغاء")}
               </Button>
               <Button
                 type="button"
@@ -585,7 +710,9 @@ export function QuestionList() {
                 disabled={actingQuestionId !== null}
                 onClick={() => void handleConfirmDelete()}
               >
-                {actingQuestionId !== null ? "جارٍ الحذف…" : "تأكيد الحذف"}
+                {actingQuestionId !== null
+                  ? t("questionBank.deletingBtn", undefined, "جارٍ الحذف…")
+                  : t("questionBank.confirmDeleteBtn", undefined, "تأكيد الحذف")}
               </Button>
             </DialogFooter>
           </DialogContent>
