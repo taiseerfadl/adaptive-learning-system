@@ -260,13 +260,10 @@ export async function recalculateAttemptGrading(attemptId: number): Promise<{
   };
 }
 
-export async function gradeEssayWithAI(
-  instructorUserId: number,
+async function runEssayAIGrading(
   essayGradingId: number,
-  options?: { aiProvider?: EssayAIProvider },
+  options?: { aiProvider?: EssayAIProvider; expectedOwnerId?: number },
 ): Promise<GradeEssayAIResult> {
-  const effectiveOwnerId = await resolveOwnerIdForUser(instructorUserId);
-
   const eg = await prisma.essayGrading.findUnique({
     where: { id: essayGradingId },
     select: {
@@ -312,11 +309,13 @@ export async function gradeEssayWithAI(
     throw new NotFoundError("سجل تصحيح السؤال المقالي غير موجود");
   }
 
-  const courseOwnerId =
-    eg.studentAnswer.attempt.assessment.course.institutionId ??
-    eg.studentAnswer.attempt.assessment.course.instructorId;
-  if (courseOwnerId !== effectiveOwnerId) {
-    throw new ForbiddenError("لا تملك صلاحية تصحيح هذا الاختبار");
+  if (options?.expectedOwnerId !== undefined) {
+    const courseOwnerId =
+      eg.studentAnswer.attempt.assessment.course.institutionId ??
+      eg.studentAnswer.attempt.assessment.course.instructorId;
+    if (courseOwnerId !== options.expectedOwnerId) {
+      throw new ForbiddenError("لا تملك صلاحية تصحيح هذا الاختبار");
+    }
   }
 
   if (
@@ -517,6 +516,50 @@ export async function gradeEssayWithAI(
     modelName: usedModelName,
     attemptStatus: attemptSummary.status,
   };
+}
+
+export async function gradeEssayWithAI(
+  instructorUserId: number,
+  essayGradingId: number,
+  options?: { aiProvider?: EssayAIProvider },
+): Promise<GradeEssayAIResult> {
+  const effectiveOwnerId = await resolveOwnerIdForUser(instructorUserId);
+  return runEssayAIGrading(essayGradingId, {
+    ...options,
+    expectedOwnerId: effectiveOwnerId,
+  });
+}
+
+/**
+ * Internal entry point for background AI grading after student submission.
+ * Grades every PENDING_AI essay in the attempt and marks failures as AI_FAILED.
+ */
+export async function gradeAttemptPendingEssaysWithAI(
+  attemptId: number,
+  options?: { aiProvider?: EssayAIProvider },
+): Promise<void> {
+  const pendingEssays = await prisma.essayGrading.findMany({
+    where: {
+      status: EssayGradingStatus.PENDING_AI,
+      studentAnswer: { attempt_id: attemptId },
+    },
+    select: { id: true },
+  });
+
+  for (const essay of pendingEssays) {
+    try {
+      await runEssayAIGrading(essay.id, options);
+    } catch (error) {
+      console.error(`AI essay grading failed for essayGradingId=${essay.id}:`, error);
+      await prisma.essayGrading.updateMany({
+        where: {
+          id: essay.id,
+          status: EssayGradingStatus.PENDING_AI,
+        },
+        data: { status: EssayGradingStatus.AI_FAILED },
+      });
+    }
+  }
 }
 
 export async function reviewEssayGrading(

@@ -26,6 +26,7 @@ import {
   Briefcase,
   ChevronDown,
   FolderKanban,
+  PenLine,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ScrollArea, Separator, TooltipProvider } from "@/components/ui";
@@ -113,6 +114,11 @@ function getNavSections(
               label: t("nav.assessments", undefined, "التقييمات"),
               href: "/instructor/assessments",
               icon: ClipboardCheck,
+            },
+            {
+              label: t("nav.essayGrading", undefined, "تصحيح المقالات"),
+              href: "/instructor/grading",
+              icon: PenLine,
             },
             {
               label: t("nav.questionBank", undefined, "بنك الأسئلة"),

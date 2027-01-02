@@ -1,11 +1,20 @@
-import { QuizInterface as Component } from "@/components/student/quiz-interface";
+import { StudentAssessmentsList } from "@/components/student/assessments-list";
+import { Breadcrumbs, PageHeader } from "@/components/layout";
 
-export default function Page() {
+export default function StudentAssessmentsPage() {
   return (
-    <Component
-      loading={false}
-      title="التقييمات"
-      description="واجهة التقييمات ضمن مساحة الطالب. المكوّن الحالي محفوظ؛ استكمال عرض السجلات والإجراءات يتطلب توصيل بيانات هذه الصفحة بالمصدر المعتمد."
-    />
+    <div className="space-y-6 font-sans">
+      <Breadcrumbs
+        items={[
+          { label: "الطالب", href: "/student" },
+          { label: "التقييمات" },
+        ]}
+      />
+      <PageHeader
+        title="التقييمات والاختبارات"
+        description="استعرض الاختبارات المتاحة لدوراتك، تابع حالة محاولاتك، وابدأ أو استكمل تقييماتك."
+      />
+      <StudentAssessmentsList />
+    </div>
   );
 }

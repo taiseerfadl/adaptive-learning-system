@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { requireAuth } from "@/lib/auth/authorization";
 import {
     assertSameOrigin,
@@ -7,6 +7,7 @@ import {
 } from "@/lib/question-bank/http";
 import { ForbiddenError, ValidationError } from "@/lib/question-bank/errors";
 import { submitAttempt } from "@/services/student-assessment-service";
+import { gradeAttemptPendingEssaysWithAI } from "@/services/essay-grading-service";
 
 export const runtime = "nodejs";
 
@@ -54,6 +55,16 @@ export async function POST(
                 typeof submitAttempt
             >[0]["answers"],
         });
+
+        if (result.hasPendingEssay) {
+            after(async () => {
+                try {
+                    await gradeAttemptPendingEssaysWithAI(result.attemptId);
+                } catch (error) {
+                    console.error("Background AI essay grading failed:", error);
+                }
+            });
+        }
 
         const { conceptOutcomes: _conceptOutcomes, ...publicResult } = result;
         void _conceptOutcomes;
